@@ -47,6 +47,7 @@ import org.jenkinsci.plugins.workflow.steps.FlowInterruptedException
 import org.kodi.ci.ExcludeAgents
 import org.kohsuke.github.GHCheckRun
 import org.kohsuke.github.GHCheckRunBuilder
+import org.kohsuke.github.GHCommitState
 import org.kohsuke.github.GHPullRequest
 import org.kohsuke.github.GHPullRequestReviewBuilder
 import org.kohsuke.github.GHPullRequestReviewEvent
@@ -279,10 +280,11 @@ def call() {
     }
     String overall = stopped ? 'ABORTED' : worst(states.values())
     if (!stopped && !rerunOnly) {
-      reviewComments(prId, currentBuild.rawBuild, formatDiff).each { echo it }
+      reviewComments(prId, HEAD_SHA, currentBuild.rawBuild, formatDiff).each { echo it }
     }
-    check(SUMMARY_CHECK, 'COMPLETED', stopped && stopped != 'Cancelled' ? 'FAILURE' : conclusionOf(overall),
-        stopped ?: summaryTitle(states), env.BUILD_URL)
+    String conclusion = stopped && stopped != 'Cancelled' ? 'FAILURE' : conclusionOf(overall)
+    check(SUMMARY_CHECK, 'COMPLETED', conclusion, stopped ?: summaryTitle(states), env.BUILD_URL)
+    defaultStatus(conclusion, stopped ?: summaryTitle(states), env.BUILD_URL)
     String own = stopped ? 'ABORTED' : worst(results.values())
     if (own != 'SUCCESS') {
       currentBuild.result = own
@@ -573,6 +575,18 @@ void notifySlack(String result, String title) {
 
 void check(String name, String status, String conclusion, String title, String url) {
   check(name, status, conclusion, title, url, null, [])
+}
+
+/**
+ * Sets the PR head's `default` commit status, which BuildMulti-PR also writes, so a status it left
+ * on the commit does not outlive this build; a GitHub error never fails the build.
+ */
+void defaultStatus(String conclusion, String title, String url) {
+  try {
+    publishStatus(currentBuild.rawBuild, HEAD_SHA, conclusion, title, url)
+  } catch (Exception e) {
+    echo "Could not publish the default status: ${e}"
+  }
 }
 
 /** Creates or updates the PR head's check run of that name; a GitHub error never fails the build. */
@@ -1207,6 +1221,18 @@ def appGitHub(Run build) {
 }
 
 @NonCPS
+void publishStatus(Run build, String sha, String conclusion, String title, String url) {
+  Map states = [SUCCESS: GHCommitState.SUCCESS, CANCELED: GHCommitState.ERROR]
+  def github = appGitHub(build)
+  try {
+    github.getRepository('xbmc/xbmc').createCommitStatus(sha, states[conclusion] ?: GHCommitState.FAILURE,
+        url, "Built by ${build.parent.parent.name}: ${title}".take(140), 'default')
+  } finally {
+    org.jenkinsci.plugins.github_branch_source.Connector.release(github)
+  }
+}
+
+@NonCPS
 Long publishCheck(Run build, Long id, String name, String sha, String status, String conclusion, String title,
     String url, String summary, List annotations, String externalId) {
   def github = appGitHub(build)
@@ -1457,7 +1483,7 @@ void stop(Long itemId, String runId) {
 
 /** BuildMulti-PR's post-build review: the log-format review and the style comment. */
 @NonCPS
-List<String> reviewComments(int prId, Run build, String formatDiff) {
+List<String> reviewComments(int prId, String sha, Run build, String formatDiff) {
   List<String> errors = []
   GHPullRequest pr = repo().getPullRequest(prId)
   try {
@@ -1466,7 +1492,7 @@ List<String> reviewComments(int prId, Run build, String formatDiff) {
     errors.add('CheckLogging failed: ' + ex.toString())
   }
   try {
-    errors.addAll(checkStyle(pr, build, formatDiff))
+    errors.addAll(checkStyle(pr, sha, build, formatDiff))
   } catch (Exception ex) {
     errors.add('CheckStyle failed: ' + ex.toString())
   }
@@ -1526,7 +1552,7 @@ void checkLogging(GHPullRequest pullRequest) {
  * the comment linking the diff files for whatever could not be suggested.
  */
 @NonCPS
-List<String> checkStyle(GHPullRequest pullRequest, Run build, String formatDiff) {
+List<String> checkStyle(GHPullRequest pullRequest, String sha, Run build, String formatDiff) {
   List<String> notes = []
   String commentStr = "I've made some formatting changes to meet the current code style. The diffs are available in the following links:"
   pullRequest.listComments().toList().findAll { it.getUser().getLogin() == BOT_LOGIN && it.getBody().startsWith(commentStr) }
@@ -1558,7 +1584,7 @@ List<String> checkStyle(GHPullRequest pullRequest, Run build, String formatDiff)
   boolean suggested = true
   if (!bodies.isEmpty()) {
     try {
-      postSuggestions(pullRequest.getNumber(), HEAD_SHA, bodies.values() as List)
+      postSuggestions(pullRequest.getNumber(), sha, bodies.values() as List)
     } catch (Exception e) {
       suggested = false
       notes.add("Could not post the format suggestions: ${e}".toString())
