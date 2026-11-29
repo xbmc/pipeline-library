@@ -1421,14 +1421,6 @@ Map queueState(Long itemId) {
 Map runState(String runId) {
   Run run = Run.fromExternalizableId(runId)
   boolean building = run.isBuilding()
-  if (!building) {
-    // The queue copies its actions onto the build; the build record must not keep a library class
-    List exclusions = run.getActions().findAll { it instanceof ExcludeAgents }
-    if (!exclusions.isEmpty()) {
-      exclusions.each { run.removeAction(it) }
-      run.save()
-    }
-  }
   return [building: building, result: run.result?.toString() ?: 'FAILURE', url: run.absoluteUrl,
           name: run.fullDisplayName, duration: run.duration,
           agent: run instanceof AbstractBuild ? (((AbstractBuild) run).getBuiltOnStr() ?: null) : null]
