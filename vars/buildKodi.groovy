@@ -51,7 +51,7 @@ def call(Map buildParams = [:]) {
         'Linux_arm64': 'aarch64-linux-gnu',
         'Linux_x86_64': 'x86_64-linux-gnu',
         'Ubuntu-ppa': 'linux-native',
-        'WASM_wasm32': 'wasm32-unknown-emscripten',
+        'Wasm_wasm32': 'wasm32-unknown-emscripten',
         'Linux_webos': 'arm-webos-linux-gnueabi'
     ]
 
@@ -79,7 +79,7 @@ def call(Map buildParams = [:]) {
 
     // Docker vars
     def defaultImage = platform =~ /Linux/ ? 'kodi/jenkins/linux-arm:latest' :
-                       platform =~ /WASM/ ? 'localhost/kodi/jenkins/wasm:latest' : 'kodi/jenkins/android-build:latest'
+                       platform =~ /Wasm/ ? 'localhost/kodi/jenkins/wasm:latest' : 'kodi/jenkins/android-build:latest'
     def buildImage = buildParams.containsKey('image') ? buildParams.image : defaultImage
     def renderSystem = buildParams.containsKey('rendersystem') && renderSystemsValid.contains(buildParams.rendersystem) ? buildParams.rendersystem : params.RENDERSYSTEM
     def extraMount = platform =~ /Android/ ? "-v /home/jenkins/android-tools/signing:/home/jenkins/android-tools/signing:ro -v /home/jenkins/jenkins-root/workspace/${platform}/.gradle:/home/jenkins/.gradle:rw" : ''
@@ -249,7 +249,7 @@ def call(Map buildParams = [:]) {
                                 verifyHash = "_${CONFIGURATION}_${renderSystem}"
                                 canUpload = false
                                 break
-                            case 'WASM_wasm32':
+                            case 'Wasm_wasm32':
                                 os = 'wasm'
                                 env.CONFIGURATION = params.Configuration == 'Default' ? 'Release' : params.Configuration
                                 // cmakebuildsys reads the make variable Configuration, not
@@ -412,7 +412,7 @@ def call(Map buildParams = [:]) {
             }
 
             stage('Package wasm') {
-                when { equals expected: 'WASM_wasm32', actual: platform }
+                when { equals expected: 'Wasm_wasm32', actual: platform }
                 steps {
                     script {
                         // Packaging is a build-system concern: the in-tree `package`
