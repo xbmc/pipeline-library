@@ -65,9 +65,7 @@ def call(Map buildParams = [:]) {
     def renderSystemChoices = platform =~ /Linux/ ? renderSystemsValid : 'ignored'
     def toolChain = buildParams.containsKey('toolchain_path') ? buildParams.toolchain_path : '/usr'
 
-    // WASM. Emscripten is baked into the build image, so the default is the
-    // image's EMSDK rather than a host path. The version in the image and the
-    // one configure is given have to name the same tree — bump both together.
+    // WASM
     def wasmSdkVersion = buildParams.containsKey('wasm_sdk_version') ? buildParams.wasm_sdk_version : '7.0.1'
 
     // Android
@@ -252,24 +250,10 @@ def call(Map buildParams = [:]) {
                             case 'Wasm_wasm32':
                                 os = 'wasm'
                                 env.CONFIGURATION = params.Configuration == 'Default' ? 'Release' : params.Configuration
-                                // cmakebuildsys reads the make variable Configuration, not
-                                // CONFIGURATION, and Default is non-empty so its own Release
-                                // fallback never fires. Passing it through would configure
-                                // with -DCMAKE_BUILD_TYPE=Default, which matches no
-                                // CMAKE_CXX_FLAGS_<CONFIG> set and builds without optimisation.
                                 env.Configuration = env.CONFIGURATION
-                                // Emscripten is in the image at $EMSDK; configure takes the SDK
-                                // directory as the toolchain and resolves emcc/em++ from it. The
-                                // pinned version lives in the image and in wasmSdkVersion, which
-                                // is folded into verifyHash so an SDK bump rebuilds depends.
                                 env.CONFIGEXTRA = "--with-platform=wasm --with-toolchain=\${EMSDK}"
-                                // The package target stages a servable bundle here; the
-                                // pipeline archives the directory, not individual files.
                                 env.filename = 'wasm_packaging/**'
                                 uploadFileName = 'kodi-BUILDREV-wasm'
-                                // The pipeline writes and reads its own tag in Check/Build
-                                // depends, so the in-tree tarball default and the two hash
-                                // formats cannot drift apart here.
                                 verifyHash = "_${CONFIGURATION}_${wasmSdkVersion}"
                                 canUpload = false
                                 break
@@ -415,10 +399,6 @@ def call(Map buildParams = [:]) {
                 when { equals expected: 'Wasm_wasm32', actual: platform }
                 steps {
                     script {
-                        // Packaging is a build-system concern: the in-tree `package`
-                        // target stages a servable browser build in
-                        // build/wasm_packaging, so this stage runs it and archives
-                        // that directory rather than knowing what a build emits.
                         sh '''
                             cd $WORKSPACE/build
                             make -j$BUILDTHREADS package
