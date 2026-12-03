@@ -437,15 +437,19 @@ def call(Map buildParams = [:]) {
             }
         }
         post {
-            always {
+            // Removing the package only on success is the safety property that matters:
+            // post { always } also runs when packaging failed, and on those paths the
+            // workspace copy can be the only one there is. A failed build keeping its
+            // package is the correct trade — the cron on the node is the backstop there.
+            success {
                 script {
-                    // Each build leaves its package in the workspace root and nothing
-                    // removed it, so they accumulated until the node ran out of disk:
-                    // 2,512 files / 170 GiB across 22 workspaces, 97% of the volume.
-                    // Normally archiveArtifacts has already copied the file to the build
-                    // record and Upload has pushed it to the mirror by this point, so the
-                    // workspace copy is not what anyone reads. This block runs regardless
-                    // of whether packaging got that far, hence the existence-free rm.
+                    // Every build used to leave its package in the workspace root and
+                    // nothing removed it: 2,512 files / 170 GiB across 22 workspaces, 97%
+                    // of the volume, until the node had 18 GiB free.
+                    //
+                    // By this point archiveArtifacts has copied the file into the build
+                    // record and Upload has pushed it to the mirror, so the workspace copy
+                    // is a leftover of the rename rather than anything anyone reads.
                     //
                     // publishPattern is a comma-separated list of exact filenames: a pair
                     // (".apk,.aab") for Android, a single ".ipk" for webOS. rm would take
@@ -453,45 +457,41 @@ def call(Map buildParams = [:]) {
                     // than filtered against a character whitelist, because package names
                     // are built from branch names and git permits "@" and "=" — stripping
                     // those would retarget the removal at a name that never existed and
-                    // leave the package behind. ".." is still dropped as a cheap bound;
-                    // git already forbids it in ref names, so this is belt and braces.
+                    // leave the package behind.
                     //
-                    // This only removes the current build's own package. The backlog left
-                    // by earlier builds was cleared by hand, and an out-of-band cron on the
-                    // node (not yet in this repository) catches whatever a failed build
-                    // leaves behind.
-                    def shQuote = { String s -> "'" + s.replace("'", "'\\''") + "'" }
-                    def candidates = (publishPattern ?: '')
-                        .split(',')
-                        .collect { it.trim() }
-                        .findAll { it }
-                    def rejected = candidates.findAll { it.contains('..') }
-                    if (rejected) {
-                        echo "Not removing ${rejected.join(' ')}: outside the workspace"
-                    }
-                    def cleanTarget = candidates
-                        .findAll { !it.contains('..') }
-                        .collect { shQuote(it) }
-                    if (cleanTarget && env.WORKSPACE) {
-                        // Reporting the names actually removed, not the raw pattern, which
-                        // can still contain the rejected ".." segments logged above.
-                        echo "Removing ${cleanTarget.join(' ')} from the workspace"
-                        // WORKSPACE is expanded by the shell rather than interpolated, so
-                        // a job name containing an apostrophe cannot break out of the
-                        // quoting. returnStatus keeps a non-zero cleanup from failing the
-                        // build or skipping the steps below: the package is already in the
-                        // build record and on the mirror, so a leftover file is not worth a
-                        // red build. A thrown step (agent loss, say) would still propagate,
-                        // which is correct — that is not a cleanup problem.
-                        def cleanupStatus = sh(
-                            returnStatus: true,
-                            script: "cd \"\$WORKSPACE\" && rm -f -- ${cleanTarget.join(' ')}"
-                        )
-                        if (cleanupStatus != 0) {
-                            echo "Workspace cleanup exited ${cleanupStatus}; files left in place"
+                    // The whole thing is wrapped because post { success } is a separate
+                    // block: an exception here would skip nothing that matters, but it
+                    // would still turn a green build red for a cleanup failure.
+                    try {
+                        def shQuote = { String s -> "'" + s.replace("'", "'\\''") + "'" }
+                        def candidates = (publishPattern ?: '')
+                            .split(',')
+                            .collect { it.trim() }
+                            .findAll { it }
+                        // ".." cannot appear in a git ref name, so this never fires in
+                        // practice; it is here so a malformed pattern cannot reach outside
+                        // the workspace.
+                        def rejected = candidates.findAll { it.contains('..') }
+                        if (rejected) {
+                            echo "Not removing ${rejected.join(' ')}: path escapes the workspace"
                         }
+                        def cleanTarget = candidates
+                            .findAll { !it.contains('..') }
+                            .collect { shQuote(it) }
+                        if (cleanTarget && env.WORKSPACE) {
+                            echo "Removing ${cleanTarget.join(' ')} from the workspace"
+                            // WORKSPACE is expanded by the shell rather than interpolated,
+                            // so a job name containing an apostrophe cannot break out of
+                            // the quoting and leave rm unexecuted.
+                            sh "cd \"\$WORKSPACE\" && rm -f -- ${cleanTarget.join(' ')}"
+                        }
+                    } catch (err) {
+                        echo "Workspace cleanup skipped (${err.message}); files left in place"
                     }
-
+                }
+            }
+            always {
+                script {
                     if(env.BUILD_BINARY_ADDONS == 'true') {
                       addonStatusBadge(env.WORKSPACE + '/cmake/addons/.success', env.WORKSPACE + '/cmake/addons/.failure')
                     }
