@@ -439,6 +439,37 @@ def call(Map buildParams = [:]) {
         post {
             always {
                 script {
+                    // Each build leaves its package in the workspace root and nothing
+                    // removed it, so they accumulated until the node ran out of disk:
+                    // 2,512 files / 170 GiB across 22 workspaces, 97% of the volume.
+                    // archiveArtifacts has already copied the file to the build record
+                    // and Upload has pushed it to the mirror by now, so the workspace
+                    // copy is not what anyone reads.
+                    //
+                    // publishPattern holds a comma-separated pair of exact filenames
+                    // (".apk,.aab"), which rm would otherwise take as one filename.
+                    // Each is shell-quoted rather than character-filtered: package names
+                    // are built from branch names, and git allows "@", "=" and other
+                    // characters that a whitelist would silently strip, which would make
+                    // the cleanup target a different name and leave the package behind.
+                    // Segments with a slash or ".." are dropped so the removal stays
+                    // inside the workspace. An empty list skips the step, because this
+                    // also runs on failed builds and rm with no operand looks like a
+                    // successful cleanup while removing nothing.
+                    def shQuote = { String s -> "'" + s.replace("'", "'\\''") + "'" }
+                    def cleanTarget = (publishPattern ?: '')
+                        .split(',')
+                        .collect { it.trim() }
+                        .findAll { it && !it.contains('/') && !it.contains('..') }
+                        .collect { shQuote(it) }
+                    if (cleanTarget && env.WORKSPACE) {
+                        echo "Removing ${publishPattern} from the workspace"
+                        // WORKSPACE is expanded by the shell rather than interpolated, so
+                        // a job name containing an apostrophe cannot break out of the
+                        // quoting and leave rm unexecuted.
+                        sh "cd \"\$WORKSPACE\" && rm -f -- ${cleanTarget.join(' ')}"
+                    }
+
                     if(env.BUILD_BINARY_ADDONS == 'true') {
                       addonStatusBadge(env.WORKSPACE + '/cmake/addons/.success', env.WORKSPACE + '/cmake/addons/.failure')
                     }
