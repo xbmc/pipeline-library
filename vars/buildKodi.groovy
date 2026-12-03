@@ -439,29 +439,16 @@ def call(Map buildParams = [:]) {
         post {
             always {
                 script {
-                    // Every build used to leave its package in the workspace root and
-                    // nothing removed it: 2,512 files / 170 GiB across 22 workspaces, 97%
-                    // of the volume, until the node had 18 GiB free.
-                    //
-                    // Removal is gated on the build reaching the end of its stages, not on
-                    // it being green. UNSTABLE is allowed through because a build can end
-                    // that way and still have left a complete package behind. FAILURE and
-                    // ABORTED are excluded: there the workspace copy may be the only copy.
-                    //
-                    // publishPattern is a comma-separated list of exact filenames: a pair
-                    // (".apk,.aab") for Android, a single ".ipk" for webOS. rm would take
-                    // the unsplit string as one filename. Each name is shell-quoted rather
-                    // than filtered through a character whitelist, because package names
-                    // are built from branch names and git permits "@" and "=" — stripping
-                    // those would retarget the removal at a name that never existed.
+                    // The package has been archived (and uploaded, if enabled), so the
+                    // workspace copy is a leftover. After FAILURE or ABORTED it may be the
+                    // only copy, so it is kept. publishPattern is a comma-separated list of
+                    // filenames derived from branch names, hence the quoting.
                     if (currentBuild.currentResult in ['SUCCESS', 'UNSTABLE']) {
                         def shQuote = { String s -> "'" + s.replace("'", "'\\''") + "'" }
                         def candidates = (publishPattern ?: '')
                             .split(',')
                             .collect { it.trim() }
                             .findAll { it }
-                        // ".." cannot appear in a git ref name; this is only here so a
-                        // malformed pattern cannot reach outside the workspace.
                         def rejected = candidates.findAll { it.contains('..') }
                         if (rejected) {
                             echo "Not removing ${rejected.join(' ')}: escapes the workspace"
@@ -471,12 +458,7 @@ def call(Map buildParams = [:]) {
                             .collect { shQuote(it) }
                         if (cleanTarget && env.WORKSPACE) {
                             echo "Removing ${cleanTarget.join(' ')} from the workspace"
-                            // WORKSPACE is expanded by the shell rather than interpolated,
-                            // so an apostrophe in a job name cannot break out of the
-                            // quoting and leave rm unexecuted. returnStatus keeps a
-                            // non-zero rm from throwing, so a cleanup failure cannot turn a
-                            // green build red, and no catch is needed that would otherwise
-                            // have to distinguish that from a real build abort.
+                            // A failed cleanup must not fail the build.
                             def cleanupStatus = sh(
                                 returnStatus: true,
                                 script: "cd \"\$WORKSPACE\" && rm -f -- ${cleanTarget.join(' ')}"
