@@ -1,0 +1,36 @@
+plugins {
+    id 'groovy'
+}
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://repo.jenkins-ci.org/public/' }
+}
+
+sourceSets {
+    test {
+        groovy { srcDirs = ['groovy'] }
+    }
+}
+
+dependencies {
+    testImplementation 'org.codehaus.groovy:groovy-all:2.4.21'
+    testImplementation 'com.lesfurets:jenkins-pipeline-unit:1.31'
+    testImplementation 'org.junit.jupiter:junit-jupiter:6.1.1'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+    // Only for the classes the library imports
+    testImplementation 'org.jenkins-ci.main:jenkins-core:2.528.2'
+    testImplementation 'jakarta.servlet:jakarta.servlet-api:5.0.0'
+    testImplementation 'org.jenkins-ci.plugins:throttle-concurrents:625.vc8b_e469e9a_b_c@jar'
+    testImplementation 'org.jenkins-ci.plugins:extended-choice-parameter:388.ve7b_d0b_920e10@jar'
+    testImplementation('com.opencsv:opencsv:5.7.1') { transitive = false }
+    testImplementation 'org.jenkins-ci.plugins:script-security:1369.v9b_98a_4e95b_2d@jar'
+}
+
+test {
+    useJUnitPlatform()
+    // The tests load the library from source, by paths from the repository root
+    workingDir = rootDir.parentFile
+    inputs.dir('../vars')
+}
