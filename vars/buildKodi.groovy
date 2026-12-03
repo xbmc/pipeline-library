@@ -443,11 +443,10 @@ def call(Map buildParams = [:]) {
                     // nothing removed it: 2,512 files / 170 GiB across 22 workspaces, 97%
                     // of the volume, until the node had 18 GiB free.
                     //
-                    // Removal is gated on the build having reached the end of its stages,
-                    // not on it being green: recordIssues below can mark a build UNSTABLE,
-                    // and those builds leave just as much behind as clean ones. FAILURE and
-                    // ABORTED are excluded because there the workspace copy may be the only
-                    // copy, which is the one case worth keeping.
+                    // Removal is gated on the build reaching the end of its stages, not on
+                    // it being green. UNSTABLE is allowed through because a build can end
+                    // that way and still have left a complete package behind. FAILURE and
+                    // ABORTED are excluded: there the workspace copy may be the only copy.
                     //
                     // publishPattern is a comma-separated list of exact filenames: a pair
                     // (".apk,.aab") for Android, a single ".ipk" for webOS. rm would take
@@ -456,33 +455,35 @@ def call(Map buildParams = [:]) {
                     // are built from branch names and git permits "@" and "=" — stripping
                     // those would retarget the removal at a name that never existed.
                     if (currentBuild.currentResult in ['SUCCESS', 'UNSTABLE']) {
-                        try {
-                            def shQuote = { String s -> "'" + s.replace("'", "'\\''") + "'" }
-                            def candidates = (publishPattern ?: '')
-                                .split(',')
-                                .collect { it.trim() }
-                                .findAll { it }
-                            // ".." cannot appear in a git ref name; this is only here so a
-                            // malformed pattern cannot reach outside the workspace.
-                            def rejected = candidates.findAll { it.contains('..') }
-                            if (rejected) {
-                                echo "Not removing ${rejected.join(' ')}: escapes the workspace"
+                        def shQuote = { String s -> "'" + s.replace("'", "'\\''") + "'" }
+                        def candidates = (publishPattern ?: '')
+                            .split(',')
+                            .collect { it.trim() }
+                            .findAll { it }
+                        // ".." cannot appear in a git ref name; this is only here so a
+                        // malformed pattern cannot reach outside the workspace.
+                        def rejected = candidates.findAll { it.contains('..') }
+                        if (rejected) {
+                            echo "Not removing ${rejected.join(' ')}: escapes the workspace"
+                        }
+                        def cleanTarget = candidates
+                            .findAll { !it.contains('..') }
+                            .collect { shQuote(it) }
+                        if (cleanTarget && env.WORKSPACE) {
+                            echo "Removing ${cleanTarget.join(' ')} from the workspace"
+                            // WORKSPACE is expanded by the shell rather than interpolated,
+                            // so an apostrophe in a job name cannot break out of the
+                            // quoting and leave rm unexecuted. returnStatus keeps a
+                            // non-zero rm from throwing, so a cleanup failure cannot turn a
+                            // green build red, and no catch is needed that would otherwise
+                            // have to distinguish that from a real build abort.
+                            def cleanupStatus = sh(
+                                returnStatus: true,
+                                script: "cd \"\$WORKSPACE\" && rm -f -- ${cleanTarget.join(' ')}"
+                            )
+                            if (cleanupStatus != 0) {
+                                echo "Workspace cleanup exited ${cleanupStatus}; files left"
                             }
-                            def cleanTarget = candidates
-                                .findAll { !it.contains('..') }
-                                .collect { shQuote(it) }
-                            if (cleanTarget && env.WORKSPACE) {
-                                echo "Removing ${cleanTarget.join(' ')} from the workspace"
-                                // WORKSPACE is expanded by the shell rather than
-                                // interpolated, so an apostrophe in a job name cannot break
-                                // out of the quoting and leave rm unexecuted.
-                                sh "cd \"\$WORKSPACE\" && rm -f -- ${cleanTarget.join(' ')}"
-                            }
-                        } catch (hudson.AbortException e) {
-                            // A build abort is not a cleanup problem; let it propagate.
-                            throw e
-                        } catch (err) {
-                            echo "Workspace cleanup skipped (${err.message}); files left"
                         }
                     }
 
