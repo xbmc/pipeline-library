@@ -437,61 +437,55 @@ def call(Map buildParams = [:]) {
             }
         }
         post {
-            // Removing the package only on success is the safety property that matters:
-            // post { always } also runs when packaging failed, and on those paths the
-            // workspace copy can be the only one there is. A failed build keeping its
-            // package is the correct trade — the cron on the node is the backstop there.
-            success {
+            always {
                 script {
                     // Every build used to leave its package in the workspace root and
                     // nothing removed it: 2,512 files / 170 GiB across 22 workspaces, 97%
                     // of the volume, until the node had 18 GiB free.
                     //
-                    // By this point archiveArtifacts has copied the file into the build
-                    // record and Upload has pushed it to the mirror, so the workspace copy
-                    // is a leftover of the rename rather than anything anyone reads.
+                    // Removal is gated on the build having reached the end of its stages,
+                    // not on it being green: recordIssues below can mark a build UNSTABLE,
+                    // and those builds leave just as much behind as clean ones. FAILURE and
+                    // ABORTED are excluded because there the workspace copy may be the only
+                    // copy, which is the one case worth keeping.
                     //
                     // publishPattern is a comma-separated list of exact filenames: a pair
                     // (".apk,.aab") for Android, a single ".ipk" for webOS. rm would take
                     // the unsplit string as one filename. Each name is shell-quoted rather
-                    // than filtered against a character whitelist, because package names
+                    // than filtered through a character whitelist, because package names
                     // are built from branch names and git permits "@" and "=" — stripping
-                    // those would retarget the removal at a name that never existed and
-                    // leave the package behind.
-                    //
-                    // The whole thing is wrapped because post { success } is a separate
-                    // block: an exception here would skip nothing that matters, but it
-                    // would still turn a green build red for a cleanup failure.
-                    try {
-                        def shQuote = { String s -> "'" + s.replace("'", "'\\''") + "'" }
-                        def candidates = (publishPattern ?: '')
-                            .split(',')
-                            .collect { it.trim() }
-                            .findAll { it }
-                        // ".." cannot appear in a git ref name, so this never fires in
-                        // practice; it is here so a malformed pattern cannot reach outside
-                        // the workspace.
-                        def rejected = candidates.findAll { it.contains('..') }
-                        if (rejected) {
-                            echo "Not removing ${rejected.join(' ')}: path escapes the workspace"
+                    // those would retarget the removal at a name that never existed.
+                    if (currentBuild.currentResult in ['SUCCESS', 'UNSTABLE']) {
+                        try {
+                            def shQuote = { String s -> "'" + s.replace("'", "'\\''") + "'" }
+                            def candidates = (publishPattern ?: '')
+                                .split(',')
+                                .collect { it.trim() }
+                                .findAll { it }
+                            // ".." cannot appear in a git ref name; this is only here so a
+                            // malformed pattern cannot reach outside the workspace.
+                            def rejected = candidates.findAll { it.contains('..') }
+                            if (rejected) {
+                                echo "Not removing ${rejected.join(' ')}: escapes the workspace"
+                            }
+                            def cleanTarget = candidates
+                                .findAll { !it.contains('..') }
+                                .collect { shQuote(it) }
+                            if (cleanTarget && env.WORKSPACE) {
+                                echo "Removing ${cleanTarget.join(' ')} from the workspace"
+                                // WORKSPACE is expanded by the shell rather than
+                                // interpolated, so an apostrophe in a job name cannot break
+                                // out of the quoting and leave rm unexecuted.
+                                sh "cd \"\$WORKSPACE\" && rm -f -- ${cleanTarget.join(' ')}"
+                            }
+                        } catch (hudson.AbortException e) {
+                            // A build abort is not a cleanup problem; let it propagate.
+                            throw e
+                        } catch (err) {
+                            echo "Workspace cleanup skipped (${err.message}); files left"
                         }
-                        def cleanTarget = candidates
-                            .findAll { !it.contains('..') }
-                            .collect { shQuote(it) }
-                        if (cleanTarget && env.WORKSPACE) {
-                            echo "Removing ${cleanTarget.join(' ')} from the workspace"
-                            // WORKSPACE is expanded by the shell rather than interpolated,
-                            // so a job name containing an apostrophe cannot break out of
-                            // the quoting and leave rm unexecuted.
-                            sh "cd \"\$WORKSPACE\" && rm -f -- ${cleanTarget.join(' ')}"
-                        }
-                    } catch (err) {
-                        echo "Workspace cleanup skipped (${err.message}); files left in place"
                     }
-                }
-            }
-            always {
-                script {
+
                     if(env.BUILD_BINARY_ADDONS == 'true') {
                       addonStatusBadge(env.WORKSPACE + '/cmake/addons/.success', env.WORKSPACE + '/cmake/addons/.failure')
                     }
