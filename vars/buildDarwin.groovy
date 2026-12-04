@@ -30,7 +30,7 @@ import hudson.plugins.throttleconcurrents.ThrottleJobProperty
 . $WORKSPACE/tools/buildsteps/ios/configure-depends && \\
 . $WORKSPACE/tools/buildsteps/ios/make-depends && \\
 . $WORKSPACE/tools/buildsteps/ios/prepare-xbmc && \\
-. $WORKSPACE/tools/buildsteps/ios/configure-xbmc
+. $WORKSPACE/tools/buildsteps/ios/configure-xbmc && \\
 . $WORKSPACE/tools/buildsteps/ios/make-xbmc && \\
 . $WORKSPACE/tools/buildsteps/ios/package'''],
   'tvos': [label: 'tvos-aarch64', upload: false,

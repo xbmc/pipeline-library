@@ -222,7 +222,9 @@ mv upload/*x86_64.dmg "/var/www/downloads/nightlies/osx/x86_64/master/"'''
         params.UPLOAD_RESULT = true
         script.call(platform: 'ios')
         assert scripts.size() == 1
-        assert scripts[0].startsWith('. $WORKSPACE/tools/buildsteps/ios/prepare-depends && \\\n')
+        List lines = scripts[0].readLines()
+        assert lines.size() == 7
+        assert lines[0..5].every { it.endsWith(' && \\') }
         assert credentials.isEmpty()
         assert nodes == ['ios-aarch64']
         assert !definitions*.name.contains('RUN_TESTS')
