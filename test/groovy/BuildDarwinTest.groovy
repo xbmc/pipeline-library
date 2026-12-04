@@ -1,0 +1,231 @@
+import com.lesfurets.jenkins.unit.BasePipelineTest
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+
+class BuildDarwinTest extends BasePipelineTest {
+    def script
+    Map params = [:]
+    List scripts = []
+    List checkouts = []
+    List workspaces = []
+    List nodes = []
+    List throttles = []
+    List categories = []
+    List credentials = []
+    List environments = []
+    List archived = []
+    List junit = []
+    List issues = []
+    List uploads = []
+    List badges = []
+    List definitions
+    Map discarder
+    boolean testResults = false
+    String failOn
+
+    @BeforeEach
+    void setUp() {
+        super.setUp()
+        binding.getVariable('env').putAll([JOB_BASE_NAME: 'OSX-64-pipeline', BUILD_NUMBER: '7', WORKSPACE: '/ws'])
+        binding.setVariable('params', params)
+        binding.setVariable('buildKodi', [addonStatusBadge: { String ok, String failed -> badges << [ok, failed] }])
+
+        helper.registerAllowedMethod('error', [String]) { String m -> throw new Exception(m) }
+        helper.registerAllowedMethod('properties', [List], null)
+        helper.registerAllowedMethod('buildDiscarder', [Object], null)
+        helper.registerAllowedMethod('logRotator', [Map]) { Map m -> discarder = m }
+        helper.registerAllowedMethod('parameters', [List]) { List d -> definitions = d }
+        helper.registerAllowedMethod('choice', [Map]) { Map m -> m + [type: 'choice'] }
+        helper.registerAllowedMethod('string', [Map]) { Map m -> m + [type: 'string'] }
+        helper.registerAllowedMethod('booleanParam', [Map]) { Map m -> m + [type: 'boolean'] }
+        helper.registerAllowedMethod('throttle', [List, Closure]) { List c, Closure body -> throttles << c; body() }
+        helper.registerAllowedMethod('node', [String, Closure]) { String label, Closure body -> nodes << label; body() }
+        helper.registerAllowedMethod('ws', [String, Closure]) { String d, Closure body -> workspaces << d; body() }
+        helper.registerAllowedMethod('ansiColor', [String, Closure]) { String map, Closure body -> body() }
+        helper.registerAllowedMethod('retry', [Integer, Closure]) { Integer n, Closure body -> body() }
+        helper.registerAllowedMethod('checkout', [Map]) { Map m -> checkouts << m; [GIT_COMMIT: '0123456789abcdef'] }
+        helper.registerAllowedMethod('certificate', [Map]) { Map m -> m.credentialsId }
+        helper.registerAllowedMethod('usernamePassword', [Map]) { Map m -> m.credentialsId }
+        helper.registerAllowedMethod('file', [Map]) { Map m -> m.credentialsId }
+        helper.registerAllowedMethod('withEnv', [List, Closure]) { List e, Closure body -> environments << e; body() }
+        helper.registerAllowedMethod('withCredentials', [List, Closure]) { List c, Closure body -> credentials = c; body() }
+        helper.registerAllowedMethod('sh', [String]) { String s ->
+            scripts << s
+            if (failOn && s.contains(failOn)) {
+                throw new Exception('script returned exit code 1')
+            }
+        }
+        helper.registerAllowedMethod('fileExists', [String]) { String f -> f == 'gtestresults.xml' && testResults }
+        helper.registerAllowedMethod('junit', [Map]) { Map m -> junit << m }
+        helper.registerAllowedMethod('archiveArtifacts', [Map]) { Map m -> archived << m }
+        helper.registerAllowedMethod('clang', [], { -> 'clang' })
+        helper.registerAllowedMethod('includeFile', [String]) { String f -> "include:${f}".toString() }
+        helper.registerAllowedMethod('recordIssues', [Map]) { Map m -> issues << m }
+        helper.registerAllowedMethod('sshTransfer', [Map]) { Map m -> m }
+        helper.registerAllowedMethod('sshPublisherDesc', [Map]) { Map m -> m }
+        helper.registerAllowedMethod('sshPublisher', [Map]) { Map m -> uploads << m }
+
+        script = loadScript('vars/buildDarwin.groovy')
+        script.metaClass.addThrottleCategory = { String name -> categories << name }
+    }
+
+    List buildsteps() {
+        scripts.collect { s -> (s =~ /buildsteps\/([\w-]+)\/([\w-]+)/).findAll()*.getAt(2).last() }
+    }
+
+    @Test
+    void runsTheFreestyleJobsStepsForEachMac() {
+        script.call(platform: 'osx64')
+        assert buildsteps() == ['prepare-depends', 'configure-depends', 'make-depends', 'prepare-xbmc', 'configure-xbmc',
+            'make-xbmc', 'package', 'run-tests']
+        assert scripts.every { !it.contains('@DIR@') && !it.contains('@ARCH@') }
+        assert scripts[6].contains('kodi-$(getBuildRevDateStr)-x86_64.dmg')
+        assert nodes == ['osx-x86_64']
+
+        scripts.clear()
+        nodes.clear()
+        script.call(platform: 'osx-arm64')
+        assert scripts.every { !it.contains('osx64') }
+        assert scripts[0].contains('buildsteps/osx-arm64/prepare-depends')
+        assert scripts[6].contains('kodi-$(getBuildRevDateStr)-arm64.dmg')
+        assert nodes == ['osx-arm64']
+    }
+
+    @Test
+    void rejectsAnUnknownPlatform() {
+        try {
+            script.call(platform: 'ios')
+            assert false
+        } catch (Exception e) {
+            assert e.message.contains("buildDarwin: unknown platform 'ios'")
+        }
+    }
+
+    @Test
+    void signsWithTheJobsCredentials() {
+        script.call(platform: 'osx64')
+        assert credentials == ['macos-dev-cert', 'macOS-keychain-codesigning', 'macos-notarytool-key']
+        assert scripts[4].contains("--key-id '8CBZV6N43Z'")
+        assert scripts[4].contains('| openssl x509 -noout -fingerprint -sha1 \\\n')
+    }
+
+    @Test
+    void declaresTheFreestyleJobsParameters() {
+        script.call(platform: 'osx-arm64')
+        assert definitions.collect { [it.name, it.type, it.defaultValue] } == [
+            ['Configuration', 'choice', null], ['Revision', 'string', 'master'], ['GITHUB_REPO', 'string', 'xbmc'],
+            ['SDK_VERSION', 'choice', null], ['UPLOAD_RESULT', 'boolean', true], ['RUN_TESTS', 'boolean', true],
+            ['BUILD_BINARY_ADDONS', 'boolean', true], ['ADDONS', 'string', '^peripheral\\.joystick$'],
+            ['XCODE_APP', 'choice', null]]
+        assert definitions[3].choices == ['Default', '26.0', '15.0', '14.2', '13.1']
+        assert discarder == [daysToKeepStr: '2', artifactNumToKeepStr: '50']
+    }
+
+    @Test
+    void buildsOneAtATimeOnEachAgent() {
+        script.call(platform: 'osx64')
+        assert categories == ['darwin/osx64']
+        assert throttles == [['darwin/osx64']]
+    }
+
+    @Test
+    void checksOutThePRWhenBuildingOne() {
+        params.putAll([GITHUB_REPO: 'xbmc', Revision: 'PR123'])
+        binding.getVariable('env').putAll([ghprbPullId: '123', ghprbGhRepository: 'xbmc/xbmc', ghprbTargetBranch: 'Omega'])
+        script.call(platform: 'osx64')
+        assert checkouts[0].userRemoteConfigs[0].refspec.contains('+refs/pull/123/*:refs/remotes/origin/pr/123/*')
+        assert workspaces == ['workspace/OSX-64-pipeline_Omega']
+        assert binding.getVariable('currentBuild').displayName == 'xbmc-PR123-0123456-#7'
+    }
+
+    @Test
+    void buildsMasterInTheNodesOwnWorkspace() {
+        script.call(platform: 'osx64')
+        assert workspaces == []
+    }
+
+    @Test
+    void buildsReleaseBranchesInTheirOwnWorkspace() {
+        params.putAll([GITHUB_REPO: 'xbmc', Revision: 'Piers'])
+        script.call(platform: 'osx64')
+        assert !checkouts[0].userRemoteConfigs[0].refspec.contains('refs/pull')
+        assert workspaces == ['workspace/OSX-64-pipeline_Piers']
+        assert checkouts[0].extensions[0].reference == '/ws/../kodi'
+        assert script.workspaceSuffix('lrusak', 'Piers', null, null) == ''
+    }
+
+    @Test
+    void uploadsTestBuildsAndKeepsNoDmg() {
+        params.putAll([UPLOAD_RESULT: true, Revision: 'master'])
+        script.call(platform: 'osx-arm64')
+        assert archived.isEmpty()
+        assert uploads.size() == 1
+        Map desc = uploads[0].publishers[0]
+        assert desc.configName == 'Mirrors'
+        assert desc.transfers[0].sourceFiles == 'tools/darwin/packaging/*osx/*arm64.dmg'
+        assert desc.transfers[0].execCommand == 'mv upload/*arm64.dmg /var/www/downloads/test-builds/osx/arm64/'
+    }
+
+    @Test
+    void uploadsTimerBuildsToTheNightlies() {
+        params.putAll([UPLOAD_RESULT: true, Revision: 'master'])
+        binding.getVariable('env').UPSTREAM_BUILD_CAUSE = 'TIMERTRIGGER'
+        script.call(platform: 'osx64')
+        assert uploads[0].publishers[0].transfers[0].execCommand ==
+            '''if [ -f "/var/www/downloads/nightlies/osx/x86_64/master" ]; then rm -f "/var/www/downloads/nightlies/osx/x86_64/master"; fi
+mkdir -p "/var/www/downloads/nightlies/osx/x86_64/master"
+mv upload/*x86_64.dmg "/var/www/downloads/nightlies/osx/x86_64/master/"'''
+    }
+
+    @Test
+    void keepsTheDmgInsteadOfUploadingIt() {
+        params.UPLOAD_RESULT = false
+        testResults = true
+        script.call(platform: 'osx64')
+        assert uploads.isEmpty()
+        assert archived.contains([artifacts: 'tools/darwin/packaging/*osx/*x86_64.dmg', allowEmptyArchive: false])
+        assert junit == [[testResults: 'gtestresults.xml', checksName: 'Tests']]
+        assert badges == [['/ws/cmake/addons/.success', '/ws/cmake/addons/.failure']]
+        assert issues[0].qualityGates == [[threshold: 4, type: 'TOTAL', criticality: 'FAILURE']]
+    }
+
+    @Test
+    void readsUploadResultGivenAsAString() {
+        params.UPLOAD_RESULT = 'false'
+        script.call(platform: 'osx64')
+        assert uploads.isEmpty()
+    }
+
+    @Test
+    void neitherUploadsNorGatesAFailedBuild() {
+        params.UPLOAD_RESULT = true
+        failOn = 'make-xbmc'
+        try {
+            script.call(platform: 'osx64')
+            assert false
+        } catch (Exception e) {
+            assert e.message == 'script returned exit code 1'
+        }
+        assert !buildsteps().contains('package')
+        assert uploads.isEmpty()
+        assert issues.isEmpty()
+        assert badges.size() == 1
+    }
+
+    @Test
+    void allowsAMissingDmgOnlyInAFailedBuild() {
+        params.UPLOAD_RESULT = false
+        failOn = 'make-depends'
+        try {
+            script.call(platform: 'osx64')
+        } catch (Exception e) {
+        }
+        assert archived == [[artifacts: 'tools/darwin/packaging/*osx/*x86_64.dmg', allowEmptyArchive: true]]
+    }
+
+    @Test
+    void tellsThePackageStepWhetherItUploadsBeforeParametersAreDeclared() {
+        script.call(platform: 'osx64')
+        assert environments == [['UPLOAD_RESULT=true']]
+    }
+}
