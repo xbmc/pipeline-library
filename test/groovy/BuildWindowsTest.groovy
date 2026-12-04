@@ -156,7 +156,8 @@ class BuildWindowsTest extends BasePipelineTest {
         existing << 'kodi-build.x64/gtestresults.xml'
         params.putAll([UPLOAD_RESULT: true, Revision: 'master'])
         script.call(platform: 'x64')
-        assert archived == [[artifacts: 'kodi-build.x64/gtestresults.xml']]
+        assert archived == [[artifacts: 'kodi-build.x64/gtestresults.xml'],
+            [artifacts: 'project/Win32BuildSetup/*Setup-*-x64.exe', allowEmptyArchive: false]]
         assert xunit[0].thresholds == [[failureThreshold: '0', failureNewThreshold: '0']]
         assert xunit[0].tools[0].pattern == '**/kodi-build.x64/gtestresults.xml'
         assert badges == [['C:/ws/cmake/addons/.success', 'C:/ws/cmake/addons/.failure']]
@@ -256,7 +257,8 @@ mv upload/*Setup-*-x86.exe "/var/www/downloads/nightlies/windows/win32/master/"'
         existing << 'gtestresults.xml'
         script.call(platform: 'x64-uwp')
         assert junit == [[testResults: 'gtestresults.xml', checksName: 'Tests']]
-        assert archived == [[artifacts: 'gtestresults.xml', allowEmptyArchive: true]]
+        assert archived == [[artifacts: 'gtestresults.xml', allowEmptyArchive: true],
+            [artifacts: 'project/UWPBuildSetup/*-x64.msix,project/UWPBuildSetup/*-x64.cer', allowEmptyArchive: false]]
     }
 
     @Test
@@ -283,5 +285,23 @@ mv upload/*Setup-*-x86.exe "/var/www/downloads/nightlies/windows/win32/master/"'
             'mv upload/*-x64.appxsym "/var/www/downloads/nightlies/windows/uwp64/master/"',
             'mv upload/*-x64.appx "/var/www/downloads/nightlies/windows/uwp64/master/" || /bin/true',
             'mv upload/*-x64.cer "/var/www/downloads/nightlies/windows/uwp64/master/" || /bin/true']
+    }
+
+    @Test
+    void keepsTheInstallerWithoutUploadingIt() {
+        params.UPLOAD_RESULT = false
+        script.call(platform: 'arm64')
+        assert uploads.isEmpty()
+        assert archived == [[artifacts: 'project/Win32BuildSetup/*Setup-*-arm64.exe', allowEmptyArchive: false]]
+    }
+
+    @Test
+    void allowsAMissingInstallerOnlyInAFailedBuild() {
+        failOn = 'download-msys2'
+        try {
+            script.call(platform: 'win32')
+        } catch (Exception e) {
+        }
+        assert archived == [[artifacts: 'project/Win32BuildSetup/*Setup-*-x86.exe', allowEmptyArchive: true]]
     }
 }

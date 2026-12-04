@@ -2,6 +2,7 @@
  * Builds Kodi on the Windows agents the way the freestyle WIN-64, WIN-32, WIN-ARM64 and WIN-UWP-64
  * jobs do: the in-tree tools/buildsteps/windows/<platform> scripts with the jobs' parameters,
  * agents, workspace, environment, build name, tests and upload. `platform` is the buildsteps folder.
+ * The installer or UWP package is always archived, as buildKodi archives its own.
  * The pinned commit a BuildMulti job passes reaches the checkout through the git plugin's
  * RevisionParameterAction.
  */
@@ -14,23 +15,26 @@ import hudson.plugins.throttleconcurrents.ThrottleJobProperty
  * runs the dependency steps only when there is no make-depends.bat. `tests` is the folder run-tests.bat
  * writes its results to; UWP has no test step but publishes a gtestresults.xml if one turns up.
  * Each upload transfer sends `files` from `setup` and moves them on the mirror with `nightly` or
- * `test`, ignoring a failed move where `nightlyOk` or `testOk` is set.
+ * `test`, ignoring a failed move where `nightlyOk` or `testOk` is set. `packages` are archived.
  */
 @Field final Map PLATFORMS = [
   'x64': [label: 'win64', upload: true, binaryAddons: true, runTests: true, tests: 'kodi-build.x64',
           mingwlibs: 'noclean', releases: ['Nexus', 'Omega', 'Piers'], cloneTimeout: 60, setup: 'project/Win32BuildSetup',
-          uploadTo: 'windows/win64', transfers: [[files: '*Setup-*', nightly: '*Setup-*-x64.exe', test: '*Setup-*-x64.*']]],
+          uploadTo: 'windows/win64', packages: 'project/Win32BuildSetup/*Setup-*-x64.exe',
+          transfers: [[files: '*Setup-*', nightly: '*Setup-*-x64.exe', test: '*Setup-*-x64.*']]],
   'win32': [label: 'win32', upload: true, binaryAddons: true, runTests: true, tests: 'kodi-build.x86', trimAddons: true,
             gatedDepends: true, mingwlibs: 'noclean', releases: ['Nexus', 'Omega', 'Piers'], cloneTimeout: 40,
             setup: 'project/Win32BuildSetup', uploadTo: 'windows/win32',
+            packages: 'project/Win32BuildSetup/*Setup-*-x86.exe',
             transfers: [[files: '*Setup-*', nightly: '*Setup-*-x86.exe', test: '*Setup-*-x86.*']]],
   'arm64': [label: 'winarm64', upload: false, binaryAddons: false, runTests: false, releases: ['Piers'], cloneTimeout: 60,
             discarder: [numToKeepStr: '10', artifactNumToKeepStr: '15'], setup: 'project/Win32BuildSetup',
-            uploadTo: 'windows/winarm64',
+            uploadTo: 'windows/winarm64', packages: 'project/Win32BuildSetup/*Setup-*-arm64.exe',
             transfers: [[files: '*Setup-*', nightly: '*Setup-*-arm64.exe', test: '*Setup-*-arm64.*']]],
   'x64-uwp': [label: 'winUWP', upload: true, binaryAddons: true, runTests: true, uwp: true, gatedDepends: true,
               mingwlibs: 'clean', releases: ['Nexus', 'Omega', 'Piers'], nightlyWorkspace: true, cloneTimeout: 60,
               setup: 'project/UWPBuildSetup', uploadTo: 'windows/uwp64', verbose: true,
+              packages: 'project/UWPBuildSetup/*-x64.msix,project/UWPBuildSetup/*-x64.cer',
               transfers: [[files: '*-x64.msix', nightly: '*-x64.msix', test: '*-x64.msix'],
                           [files: '*-x64.appxsym', nightly: '*-x64.appxsym', test: '*-x64.appxsym'],
                           [files: '*-x64.appx', nightly: '*-x64.appx', test: '*-x64.appx', nightlyOk: true, testOk: true],
@@ -133,6 +137,8 @@ def call(Map config) {
             junit testResults: 'gtestresults.xml', checksName: 'Tests'
             archiveArtifacts artifacts: 'gtestresults.xml', allowEmptyArchive: true
           }
+          // A missing package fails a build that hasn't already failed
+          archiveArtifacts artifacts: p.packages, allowEmptyArchive: !built
           buildKodi.addonStatusBadge("${env.WORKSPACE}/cmake/addons/.success", "${env.WORKSPACE}/cmake/addons/.failure")
           // As the freestyle jobs' upload, skipped once the build or its tests have failed
           if (built && upload && currentBuild.currentResult in ['SUCCESS', 'UNSTABLE']) {
