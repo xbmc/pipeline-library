@@ -116,15 +116,12 @@ class BuildWindowsTest extends BasePipelineTest {
     void declaresTheFreestyleJobsParameters() {
         script.call(platform: 'x64')
         assert definitions.collect { [it.name, it.type, it.defaultValue, it.trim] } == [
-            ['Configuration', 'choice', null, null], ['Revision', 'string', 'master', false],
+            ['Configuration', 'choice', null, null], ['Revision', 'string', 'master', true],
             ['UPLOAD_RESULT', 'boolean', true, null], ['GITHUB_REPO', 'string', 'xbmc', false],
             ['RUN_TESTS', 'boolean', true, null], ['BUILD_BINARY_ADDONS', 'boolean', true, null],
-            ['ADDONS', 'string', '^peripheral\\.joystick$', false]]
+            ['ADDONS', 'string', '^peripheral\\.joystick$', true]]
         assert definitions[0].choices == ['Default', 'Release', 'Debug']
         assert discarder == [daysToKeepStr: '2', artifactNumToKeepStr: '15']
-
-        script.call(platform: 'win32')
-        assert definitions.find { it.name == 'ADDONS' }.trim == true
     }
 
     @Test
@@ -133,12 +130,15 @@ class BuildWindowsTest extends BasePipelineTest {
         assert categories == [['windows/win32', 1, 2]]
         assert throttles == [['windows/win32']]
         assert nodes == ['win32 && upload']
-        assert retries == [5]
-        Map clone = checkouts[0].extensions[0]
-        assert clone.timeout == 40
-        assert clone.reference == ''
-        assert !clone.honorRefspec
-        assert checkouts[0].extensions[2] == [$class: 'PruneStaleBranch']
+    }
+
+    @Test
+    void checksOutTheSameWayOnEveryPlatform() {
+        ['x64', 'win32', 'arm64', 'x64-uwp'].each { script.call(platform: it) }
+        assert retries == [5, 5, 5, 5]
+        assert checkouts*.extensions.every { it == [
+            [$class: 'CloneOption', shallow: false, noTags: false, reference: '', timeout: 60, depth: 0, honorRefspec: true],
+            [$class: 'CheckoutOption', timeout: 20], [$class: 'PruneStaleBranch']] }
     }
 
     @Test
@@ -223,8 +223,7 @@ mv upload/*Setup-*-x86.exe "/var/www/downloads/nightlies/windows/win32/master/"'
         assert definitions.find { it.name == 'UPLOAD_RESULT' }.defaultValue == false
         assert definitions.find { it.name == 'BUILD_BINARY_ADDONS' }.defaultValue == false
         assert discarder == [numToKeepStr: '10', artifactNumToKeepStr: '15']
-        assert workspaces == ['workspace/WIN-64-pipeline']
-        assert script.workspaceSuffix(script.PLATFORMS['arm64'], 'xbmc', 'Piers', null, null, null) == '_Piers'
+        assert workspaces == ['workspace/WIN-64-pipeline_Omega']
     }
 
     @Test
@@ -235,21 +234,11 @@ mv upload/*Setup-*-x86.exe "/var/www/downloads/nightlies/windows/win32/master/"'
         assert scripts[3].contains('make-mingwlibs.bat noprompt clean sh\n)\n')
         assert scripts[4].contains('IF "%ADDONS%" == "*" (\n    %WORKSPACE%\\tools\\buildsteps\\windows\\x64-uwp\\make-addons.bat\n')
         assert nodes == ['winUWP && upload']
-        assert retries == [1]
-        assert checkouts[0].extensions*.get('$class') == ['CloneOption', 'CheckoutOption']
-        assert checkouts[0].extensions[0].honorRefspec
-        assert workspaces == ['workspace/WIN-64-pipeline_nightly']
+        assert workspaces == []
         Map addons = definitions.find { it.name == 'ADDONS' }
         assert addons.defaultValue == '*'
         assert definitions*.name.contains('RUN_TESTS')
         assert xunit.isEmpty()
-    }
-
-    @Test
-    void keepsPRsToMasterOutOfUWPsNightlyWorkspace() {
-        binding.getVariable('env').putAll([ghprbPullId: '123', ghprbGhRepository: 'xbmc/xbmc', ghprbTargetBranch: 'master'])
-        script.call(platform: 'x64-uwp')
-        assert workspaces == ['workspace/WIN-64-pipeline']
     }
 
     @Test

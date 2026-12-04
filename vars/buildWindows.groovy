@@ -19,21 +19,19 @@ import hudson.plugins.throttleconcurrents.ThrottleJobProperty
  */
 @Field final Map PLATFORMS = [
   'x64': [label: 'win64', upload: true, binaryAddons: true, runTests: true, tests: 'kodi-build.x64',
-          mingwlibs: 'noclean', releases: ['Nexus', 'Omega', 'Piers'], cloneTimeout: 60, setup: 'project/Win32BuildSetup',
-          uploadTo: 'windows/win64', packages: 'project/Win32BuildSetup/*Setup-*-x64.exe',
+          mingwlibs: 'noclean', setup: 'project/Win32BuildSetup', uploadTo: 'windows/win64',
+          packages: 'project/Win32BuildSetup/*Setup-*-x64.exe',
           transfers: [[files: '*Setup-*', nightly: '*Setup-*-x64.exe', test: '*Setup-*-x64.*']]],
-  'win32': [label: 'win32', upload: true, binaryAddons: true, runTests: true, tests: 'kodi-build.x86', trimAddons: true,
-            gatedDepends: true, mingwlibs: 'noclean', releases: ['Nexus', 'Omega', 'Piers'], cloneTimeout: 40,
-            setup: 'project/Win32BuildSetup', uploadTo: 'windows/win32',
+  'win32': [label: 'win32', upload: true, binaryAddons: true, runTests: true, tests: 'kodi-build.x86', gatedDepends: true,
+            mingwlibs: 'noclean', setup: 'project/Win32BuildSetup', uploadTo: 'windows/win32',
             packages: 'project/Win32BuildSetup/*Setup-*-x86.exe',
             transfers: [[files: '*Setup-*', nightly: '*Setup-*-x86.exe', test: '*Setup-*-x86.*']]],
-  'arm64': [label: 'winarm64', upload: false, binaryAddons: false, runTests: false, releases: ['Piers'], cloneTimeout: 60,
+  'arm64': [label: 'winarm64', upload: false, binaryAddons: false, runTests: false,
             discarder: [numToKeepStr: '10', artifactNumToKeepStr: '15'], setup: 'project/Win32BuildSetup',
             uploadTo: 'windows/winarm64', packages: 'project/Win32BuildSetup/*Setup-*-arm64.exe',
             transfers: [[files: '*Setup-*', nightly: '*Setup-*-arm64.exe', test: '*Setup-*-arm64.*']]],
   'x64-uwp': [label: 'winUWP', upload: true, binaryAddons: true, runTests: true, uwp: true, gatedDepends: true,
-              mingwlibs: 'clean', releases: ['Nexus', 'Omega', 'Piers'], nightlyWorkspace: true, cloneTimeout: 60,
-              setup: 'project/UWPBuildSetup', uploadTo: 'windows/uwp64', verbose: true,
+              mingwlibs: 'clean', setup: 'project/UWPBuildSetup', uploadTo: 'windows/uwp64', verbose: true,
               packages: 'project/UWPBuildSetup/*-x64.msix,project/UWPBuildSetup/*-x64.cer',
               transfers: [[files: '*-x64.msix', nightly: '*-x64.msix', test: '*-x64.msix'],
                           [files: '*-x64.appxsym', nightly: '*-x64.appxsym', test: '*-x64.appxsym'],
@@ -42,6 +40,8 @@ import hudson.plugins.throttleconcurrents.ThrottleJobProperty
 ]
 
 // The freestyle jobs' batch steps, with @DIR@ for %WORKSPACE%\tools\buildsteps\windows\<platform>
+@Field final List RELEASE_BRANCHES = ['Nexus', 'Omega', 'Piers']
+
 @Field final String PREPARE = 'echo "TEMP: %TEMP%"\n@DIR@\\prepare-env.bat'
 @Field final String MAKE_DEPENDS = '@DIR@\\make-depends.bat'
 @Field final List DEPENDS = ['@DIR@\\download-dependencies.bat', '@DIR@\\download-msys2.bat sh']
@@ -75,7 +75,7 @@ def call(Map config) {
   List definitions = [
     choice(name: 'Configuration', choices: ['Default', 'Release', 'Debug'],
         description: 'Default is decided by the in tree build scripts (see tools/buildsteps/defaultenv).'),
-    string(name: 'Revision', defaultValue: 'master', trim: false, description: 'Revision (Branch/Tag/Commit)'),
+    string(name: 'Revision', defaultValue: 'master', trim: true, description: 'Revision (Branch/Tag/Commit)'),
     booleanParam(name: 'UPLOAD_RESULT', defaultValue: p.upload,
         description: 'Whether the resulting builds should be uploaded to test-builds'),
     string(name: 'GITHUB_REPO', defaultValue: 'xbmc', trim: false,
@@ -87,10 +87,10 @@ def call(Map config) {
   }
   definitions.add(booleanParam(name: 'BUILD_BINARY_ADDONS', defaultValue: p.binaryAddons))
   if (p.uwp) {
-    definitions.add(string(name: 'ADDONS', defaultValue: '*', trim: false,
+    definitions.add(string(name: 'ADDONS', defaultValue: '*', trim: true,
         description: 'Addons to build. eg "pvr.iptvsimple inputstream.ffmpegdirect" to build those two addons only.'))
   } else {
-    definitions.add(string(name: 'ADDONS', defaultValue: '^peripheral\\.joystick$', trim: p.trimAddons ?: false,
+    definitions.add(string(name: 'ADDONS', defaultValue: '^peripheral\\.joystick$', trim: true,
         description: 'Which binary addons should be built.'))
   }
   properties([
@@ -104,7 +104,7 @@ def call(Map config) {
   // A job that hasn't declared its parameters yet gets them as strings
   boolean upload = params.UPLOAD_RESULT == null ? p.upload : params.UPLOAD_RESULT.toString() == 'true'
   String pullId = env.ghprbPullId && env.ghprbPullId != 'null' ? env.ghprbPullId : null
-  String suffix = workspaceSuffix(p, repo, revision, env.ghprbGhRepository, env.ghprbTargetBranch, pullId)
+  String suffix = workspaceSuffix(repo, revision, env.ghprbGhRepository, env.ghprbTargetBranch)
   String path = "%WORKSPACE%\\tools\\buildsteps\\windows\\${dir}"
 
   // At most one build of each job per agent and two in all, as the freestyle jobs' throttle has
@@ -112,11 +112,11 @@ def call(Map config) {
   addThrottleCategory(category, 1, 2)
   throttle([category]) {
     node(upload ? "${p.label} && upload" : p.label) {
-      ws("workspace/${env.JOB_BASE_NAME}${suffix}") {
+      Closure build = {
         boolean built = false
         try {
-          // The freestyle jobs' SCM checkout retry count of 4 is five attempts; UWP has none
-          Map scm = retry(p.uwp ? 1 : 5) { checkoutRevision(p, repo, revision, pullId) }
+          // The freestyle jobs' SCM checkout retry count of 4: five attempts
+          Map scm = retry(5) { checkoutRevision(repo, revision, pullId) }
           currentBuild.displayName = "${repo}-${revision}-${scm.GIT_COMMIT.take(7)}-#${env.BUILD_NUMBER}"
           String tmp = "${env.WORKSPACE}/project/BuildDependencies/scripts/tmp"
           withEnv(['MAXTHREADS=24', "TEMP=${tmp}", "TMP=${tmp}", "TMPDIR=${tmp}", "_MSPDBSRV_ENDPOINT_=${env.BUILD_TAG}",
@@ -146,6 +146,12 @@ def call(Map config) {
           }
         }
       }
+      // The node's default workspace is workspace/<job>; asking ws for it again gives <job>@2
+      if (suffix) {
+        ws("workspace/${env.JOB_BASE_NAME}${suffix}", build)
+      } else {
+        build()
+      }
     }
   }
 }
@@ -171,24 +177,20 @@ List buildSteps(Map p, boolean makeDepends) {
   return list
 }
 
-Map checkoutRevision(Map p, String repo, String revision, String pullId) {
+Map checkoutRevision(String repo, String revision, String pullId) {
   String refspec = "+refs/heads/*:refs/remotes/origin/* +refs/heads/*:refs/remotes/${repo}/*"
   if (pullId) {
     refspec += " +refs/pull/${pullId}/*:refs/remotes/origin/pr/${pullId}/* +refs/pull/${pullId}/*:refs/remotes/${repo}/pr/${pullId}/*"
-  }
-  List extensions = [
-    [$class: 'CloneOption', shallow: false, noTags: false, reference: '', timeout: p.cloneTimeout, depth: 0,
-     honorRefspec: p.uwp ?: false],
-    [$class: 'CheckoutOption', timeout: 20],
-  ]
-  if (!p.uwp) {
-    extensions.add([$class: 'PruneStaleBranch'])
   }
   return checkout([$class: 'GitSCM',
     branches: [[name: revision]],
     browser: [$class: 'GithubWeb', repoUrl: "https://github.com/${repo}/xbmc/"],
     userRemoteConfigs: [[url: "https://github.com/${repo}/xbmc.git", credentialsId: 'github-app-xbmc', refspec: refspec]],
-    extensions: extensions])
+    extensions: [
+      [$class: 'CloneOption', shallow: false, noTags: false, reference: '', timeout: 60, depth: 0, honorRefspec: true],
+      [$class: 'CheckoutOption', timeout: 20],
+      [$class: 'PruneStaleBranch'],
+    ]])
 }
 
 /** Uploads the build to the nightlies on a timer build, otherwise to the test builds. */
@@ -215,19 +217,16 @@ mkdir -p "${target}"
 mv upload/${t.nightly} "${target}/\"${t.nightlyOk ? ' || /bin/true' : ''}""".toString()
 }
 
-/**
- * A workspace of its own for each of the platform's release branches of xbmc's own repository, or a
- * PR to one. UWP also keeps the builds that aren't PRs apart.
- */
+/** A workspace of its own for each release branch of xbmc's own repository, or a PR to one. */
 @NonCPS
-String workspaceSuffix(Map p, String repo, String revision, String ghRepository, String targetBranch, String pullId) {
-  if (repo == 'xbmc' && revision in p.releases) {
+String workspaceSuffix(String repo, String revision, String ghRepository, String targetBranch) {
+  if (repo == 'xbmc' && revision in RELEASE_BRANCHES) {
     return '_' + revision
   }
-  if (ghRepository == 'xbmc/xbmc' && targetBranch in p.releases) {
+  if (ghRepository == 'xbmc/xbmc' && targetBranch in RELEASE_BRANCHES) {
     return '_' + targetBranch
   }
-  return p.nightlyWorkspace && !pullId ? '_nightly' : ''
+  return ''
 }
 
 @NonCPS
