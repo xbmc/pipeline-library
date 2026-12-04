@@ -27,6 +27,7 @@ class BuildDarwinTest extends BasePipelineTest {
     void setUp() {
         super.setUp()
         binding.getVariable('env').putAll([JOB_BASE_NAME: 'OSX-64-pipeline', BUILD_NUMBER: '7', WORKSPACE: '/ws'])
+        helper.registerAllowedMethod('excludeCategory', [String]) { String c -> "exclude:${c}".toString() }
         binding.setVariable('params', params)
         binding.setVariable('buildKodi', [addonStatusBadge: { String ok, String failed -> badges << [ok, failed] }])
 
@@ -94,10 +95,10 @@ class BuildDarwinTest extends BasePipelineTest {
     @Test
     void rejectsAnUnknownPlatform() {
         try {
-            script.call(platform: 'ios')
+            script.call(platform: 'watchos')
             assert false
         } catch (Exception e) {
-            assert e.message.contains("buildDarwin: unknown platform 'ios'")
+            assert e.message.contains("buildDarwin: unknown platform 'watchos'")
         }
     }
 
@@ -212,6 +213,41 @@ mv upload/*x86_64.dmg "/var/www/downloads/nightlies/osx/x86_64/master/"'''
         assert uploads.isEmpty()
         assert issues.isEmpty()
         assert badges.size() == 1
+    }
+
+    // iOS and tvOS
+
+    @Test
+    void buildsIOSInOneStepWithoutSigningOrTests() {
+        params.UPLOAD_RESULT = true
+        script.call(platform: 'ios')
+        assert scripts.size() == 1
+        assert scripts[0].startsWith('. $WORKSPACE/tools/buildsteps/ios/prepare-depends && \\\n')
+        assert credentials.isEmpty()
+        assert nodes == ['ios-aarch64']
+        assert !definitions*.name.contains('RUN_TESTS')
+        assert definitions.find { it.name == 'ADDONS' }.defaultValue == 'all'
+        assert definitions.find { it.name == 'SDK_VERSION' }.choices == ['Default', '26.2', '18.0', '17.4', '17.2', '16.2', '14.4']
+        assert archived == [
+            [artifacts: 'tools/darwin/packaging/*ios/*-ios64.deb,tools/darwin/packaging/*ios/*-ios64.ipa', allowEmptyArchive: false],
+            [artifacts: 'tools/darwin/packaging/*ios/*_symbols.txz', allowEmptyArchive: true, followSymlinks: false]]
+        assert uploads[0].publishers[0].transfers[0].execCommand ==
+            'mv upload/*-ios64.{deb,ipa} /var/www/downloads/test-builds/darwin/ios-arm64/'
+        assert issues[0].filters == ['exclude:-Wshorten-64-to-32', 'include:xbmc/.*']
+        assert issues[0].qualityGates == [[threshold: 11, type: 'TOTAL', criticality: 'FAILURE']]
+    }
+
+    @Test
+    void buildsTVOSWithoutAGateOrUploadByDefault() {
+        script.call(platform: 'tvos')
+        assert scripts.size() == 1
+        assert scripts[0].contains('([ ! -f $WORKSPACE/tools/buildsteps/tvos/configure-xbmc ] ||')
+        assert nodes == ['tvos-aarch64']
+        assert definitions.find { it.name == 'UPLOAD_RESULT' }.defaultValue == false
+        assert uploads.isEmpty()
+        assert archived == [[artifacts: 'tools/darwin/packaging/tvos/*tvos*.deb', allowEmptyArchive: false]]
+        assert issues[0].filters == ['exclude:-Wshorten-64-to-32', 'include:xbmc/.*']
+        assert !issues[0].containsKey('qualityGates')
     }
 
     @Test

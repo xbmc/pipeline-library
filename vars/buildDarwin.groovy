@@ -1,23 +1,55 @@
 /*
- * Builds Kodi on the macOS agents the way the freestyle OSX-64 and OSX-ARM64 jobs do: the in-tree
- * tools/buildsteps/<platform> scripts with the jobs' signing setup, parameters, workspace, build
- * name, tests, upload and warnings gate. `platform` is the buildsteps folder. The dmg is always
- * archived, as buildKodi archives its packages. The pinned commit a BuildMulti job passes reaches
- * the checkout through the git plugin's RevisionParameterAction.
+ * Builds Kodi on the macOS agents the way the freestyle OSX-64, OSX-ARM64, IOS-ARM64 and TVOS jobs
+ * do: the in-tree tools/buildsteps/<platform> scripts with the jobs' parameters, workspace, build
+ * name, upload and warnings gate, and for the Macs their signing setup and tests. `platform` is the
+ * buildsteps folder. The packages are always archived, as buildKodi archives its own. The pinned
+ * commit a BuildMulti job passes reaches the checkout through the git plugin's
+ * RevisionParameterAction.
  */
 
 import groovy.transform.Field
 import hudson.plugins.throttleconcurrents.ThrottleJobProperty
 
+/*
+ * `mac` platforms run STEPS with the signing credentials and have tests; the others run their single
+ * `step`. `packages` are archived and uploaded, and `moved` is how the upload's command names them
+ * on the mirror. `upload` is UPLOAD_RESULT's default.
+ */
 @Field final Map PLATFORMS = [
-  'osx64': [label: 'osx-x86_64', arch: 'x86_64', qualityGate: 4],
-  'osx-arm64': [label: 'osx-arm64', arch: 'arm64', qualityGate: 5],
+  'osx64': [label: 'osx-x86_64', mac: true, arch: 'x86_64', upload: true, qualityGate: 4,
+            packages: 'tools/darwin/packaging/*osx/*x86_64.dmg', moved: '*x86_64.dmg', uploadTo: 'osx/x86_64',
+            sdks: ['Default', '26.0', '15.0', '14.2', '13.1']],
+  'osx-arm64': [label: 'osx-arm64', mac: true, arch: 'arm64', upload: true, qualityGate: 5,
+                packages: 'tools/darwin/packaging/*osx/*arm64.dmg', moved: '*arm64.dmg', uploadTo: 'osx/arm64',
+                sdks: ['Default', '26.0', '15.0', '14.2', '13.1']],
+  'ios': [label: 'ios-aarch64', upload: true, qualityGate: 11,
+          packages: 'tools/darwin/packaging/*ios/*-ios64.deb,tools/darwin/packaging/*ios/*-ios64.ipa',
+          moved: '*-ios64.{deb,ipa}', uploadTo: 'darwin/ios-arm64', symbols: 'tools/darwin/packaging/*ios/*_symbols.txz',
+          sdks: ['Default', '26.2', '18.0', '17.4', '17.2', '16.2', '14.4'],
+          step: '''. $WORKSPACE/tools/buildsteps/ios/prepare-depends && \\
+. $WORKSPACE/tools/buildsteps/ios/configure-depends && \\
+. $WORKSPACE/tools/buildsteps/ios/make-depends && \\
+. $WORKSPACE/tools/buildsteps/ios/prepare-xbmc && \\
+. $WORKSPACE/tools/buildsteps/ios/configure-xbmc
+. $WORKSPACE/tools/buildsteps/ios/make-xbmc && \\
+. $WORKSPACE/tools/buildsteps/ios/package'''],
+  'tvos': [label: 'tvos-aarch64', upload: false,
+           packages: 'tools/darwin/packaging/tvos/*tvos*.deb', moved: '*tvos*.deb', uploadTo: 'darwin/tvos',
+           sdks: ['Default', '26.2', '18.0', '17.4', '17.2', '16.1', '14.3'],
+           step: '''. $WORKSPACE/tools/buildsteps/tvos/prepare-depends && \\
+. $WORKSPACE/tools/buildsteps/tvos/configure-depends && \\
+. $WORKSPACE/tools/buildsteps/tvos/make-depends && \\
+. $WORKSPACE/tools/buildsteps/tvos/prepare-xbmc && \\
+([ ! -f $WORKSPACE/tools/buildsteps/tvos/configure-xbmc ] || . $WORKSPACE/tools/buildsteps/tvos/configure-xbmc) && \\
+. $WORKSPACE/tools/buildsteps/tvos/make-xbmc && \\
+. $WORKSPACE/tools/buildsteps/tvos/package'''],
 ]
-@Field final List SDKS = ['Default', '26.0', '15.0', '14.2', '13.1']
-@Field final List XCODES = ['Default', 'Xcode_26.0.1.app', 'Xcode_16.0.app', 'Xcode_15.2.app', 'Xcode_14.2.app']
+@Field final List MAC_XCODES = ['Default', 'Xcode_26.0.1.app', 'Xcode_16.0.app', 'Xcode_15.2.app', 'Xcode_14.2.app']
+@Field final List EMBEDDED_XCODES = ['Default', 'Xcode-26.3.0.app', 'Xcode_16.0.app', 'Xcode_15.3.app', 'Xcode_15.2.app',
+    'Xcode_14.2.app', 'Xcode12.4.app']
 @Field final List RELEASE_BRANCHES = ['Nexus', 'Omega', 'Piers']
 
-// The jobs' shell steps, with @DIR@ for the buildsteps folder and @ARCH@ for the dmg's architecture
+// The Mac jobs' shell steps, with @DIR@ for the buildsteps folder and @ARCH@ for the dmg's architecture
 @Field final List STEPS = [
   '. $WORKSPACE/tools/buildsteps/@DIR@/prepare-depends',
   '. $WORKSPACE/tools/buildsteps/@DIR@/configure-depends',
@@ -102,36 +134,39 @@ def call(Map config) {
   if (p == null) {
     error "buildDarwin: unknown platform '${dir}'. Valid platforms: ${PLATFORMS.keySet().join(', ')}"
   }
+  List definitions = [
+    choice(name: 'Configuration', choices: ['Default', 'Debug', 'Release'],
+        description: 'Default is decided by the in tree build scripts (see tools/buildsteps/defaultenv).'),
+    string(name: 'Revision', defaultValue: 'master', trim: true, description: 'Revision (Branch/Tag/Commit)'),
+    string(name: 'GITHUB_REPO', defaultValue: 'xbmc',
+        description: 'The repository/fork to build from. (e.g. the name of the github user).'),
+    choice(name: 'SDK_VERSION', choices: p.sdks,
+        description: 'Default is decided by the in tree build scripts (see tools/buildsteps/defaultenv). SDK has to be installed on the node'),
+    booleanParam(name: 'UPLOAD_RESULT', defaultValue: p.upload,
+        description: 'Whether the resulting builds should be uploaded to test-builds'),
+  ]
+  if (p.mac) {
+    definitions.add(booleanParam(name: 'RUN_TESTS', defaultValue: true,
+        description: 'Turn this on if you want to build and run the xbmc unit tests based on gtest.'))
+  }
+  definitions.addAll([
+    booleanParam(name: 'BUILD_BINARY_ADDONS', defaultValue: true, description: 'Whether binary addons should be built or not.'),
+    string(name: 'ADDONS', defaultValue: p.mac ? '^peripheral\\.joystick$' : 'all', trim: true,
+        description: 'Which binary addons should be built.'),
+    choice(name: 'XCODE_APP', choices: p.mac ? MAC_XCODES : EMBEDDED_XCODES,
+        description: 'Whether to use a specific xcode for building. Default comes from defaultenv (source tree).'),
+  ])
   properties([
     buildDiscarder(logRotator(daysToKeepStr: '2', artifactNumToKeepStr: '50')),
-    parameters([
-      choice(name: 'Configuration', choices: ['Default', 'Debug', 'Release'],
-          description: 'Default is decided by the in tree build scripts (see tools/buildsteps/defaultenv).'),
-      string(name: 'Revision', defaultValue: 'master', trim: true, description: 'Revision (Branch/Tag/Commit)'),
-      string(name: 'GITHUB_REPO', defaultValue: 'xbmc',
-          description: 'The repository/fork to build from. (e.g. the name of the github user).'),
-      choice(name: 'SDK_VERSION', choices: SDKS,
-          description: 'Default is decided by the in tree build scripts (see tools/buildsteps/defaultenv). SDK has to be installed on the node'),
-      booleanParam(name: 'UPLOAD_RESULT', defaultValue: true,
-          description: 'Whether the resulting builds should be uploaded to test-builds'),
-      booleanParam(name: 'RUN_TESTS', defaultValue: true,
-          description: 'Turn this on if you want to build and run the xbmc unit tests based on gtest.'),
-      booleanParam(name: 'BUILD_BINARY_ADDONS', defaultValue: true,
-          description: 'Whether binary addons should be built or not.'),
-      string(name: 'ADDONS', defaultValue: '^peripheral\\.joystick$', trim: true,
-          description: 'Which binary addons should be built.'),
-      choice(name: 'XCODE_APP', choices: XCODES,
-          description: 'Whether to use a specific xcode for building. Default comes from defaultenv (source tree).'),
-    ]),
+    parameters(definitions),
   ])
 
   // The first build has no parameters yet, so it takes the defaults
   String repo = params.GITHUB_REPO ?: 'xbmc'
   String revision = params.Revision ?: 'master'
   // A job that hasn't declared its parameters yet gets them as strings
-  boolean upload = params.UPLOAD_RESULT == null || params.UPLOAD_RESULT.toString() == 'true'
+  boolean upload = params.UPLOAD_RESULT == null ? p.upload : params.UPLOAD_RESULT.toString() == 'true'
   String pullId = env.ghprbPullId && env.ghprbPullId != 'null' ? env.ghprbPullId : null
-  String dmg = "tools/darwin/packaging/*osx/*${p.arch}.dmg"
 
   // One build of each job per agent, as the freestyle jobs' throttle has
   String category = "darwin/${dir}"
@@ -145,19 +180,23 @@ def call(Map config) {
             // The freestyle jobs' SCM checkout retry count of 4: five attempts
             Map scm = retry(5) { checkoutRevision(repo, revision, pullId) }
             currentBuild.displayName = "${repo}-${revision}-${scm.GIT_COMMIT.take(7)}-#${env.BUILD_NUMBER}"
-            withCredentials([
-              certificate(credentialsId: 'macos-dev-cert', keystoreVariable: 'DEV_CERT_PATH',
-                  passwordVariable: 'DEV_CERT_PASSWORD'),
-              usernamePassword(credentialsId: 'macOS-keychain-codesigning', usernameVariable: 'KEYCHAIN_CODESIGN_NAME',
-                  passwordVariable: 'KEYCHAIN_CODESIGN_PASSWORD'),
-              file(credentialsId: 'macos-notarytool-key', variable: 'NOTARYTOOL_PRIVATE_KEY'),
-            ]) {
-              // The package step keeps a dmg that failed to package only if it isn't uploaded
-              withEnv(["UPLOAD_RESULT=${upload}"]) {
-                for (String step : STEPS) {
-                  sh step.replace('@DIR@', dir).replace('@ARCH@', p.arch)
+            if (p.mac) {
+              withCredentials([
+                certificate(credentialsId: 'macos-dev-cert', keystoreVariable: 'DEV_CERT_PATH',
+                    passwordVariable: 'DEV_CERT_PASSWORD'),
+                usernamePassword(credentialsId: 'macOS-keychain-codesigning', usernameVariable: 'KEYCHAIN_CODESIGN_NAME',
+                    passwordVariable: 'KEYCHAIN_CODESIGN_PASSWORD'),
+                file(credentialsId: 'macos-notarytool-key', variable: 'NOTARYTOOL_PRIVATE_KEY'),
+              ]) {
+                // The package step keeps a dmg that failed to package only if it isn't uploaded
+                withEnv(["UPLOAD_RESULT=${upload}"]) {
+                  for (String step : STEPS) {
+                    sh step.replace('@DIR@', dir).replace('@ARCH@', p.arch)
+                  }
                 }
               }
+            } else {
+              sh p.step
             }
             built = true
           } finally {
@@ -165,16 +204,18 @@ def call(Map config) {
               junit testResults: 'gtestresults.xml', checksName: 'Tests'
               archiveArtifacts artifacts: 'gtestresults.xml', allowEmptyArchive: true
             }
-            // A missing dmg fails a build that hasn't already failed
-            archiveArtifacts artifacts: dmg, allowEmptyArchive: !built
+            // A missing package fails a build that hasn't already failed
+            archiveArtifacts artifacts: p.packages, allowEmptyArchive: !built
+            if (p.symbols) {
+              archiveArtifacts artifacts: p.symbols, allowEmptyArchive: true, followSymlinks: false
+            }
             buildKodi.addonStatusBadge("${env.WORKSPACE}/cmake/addons/.success", "${env.WORKSPACE}/cmake/addons/.failure")
             // The freestyle jobs' upload and warnings recorder skip failed builds
             if (built) {
               if (upload) {
-                uploadDmg(dmg, "osx/${p.arch}", revision)
+                uploadPackages(p.packages, p.moved, p.uploadTo, revision)
               }
-              recordIssues tools: [clang()], filters: [includeFile('xbmc/.*')],
-                  qualityGates: [[threshold: p.qualityGate, type: 'TOTAL', criticality: 'FAILURE']]
+              recordWarnings(p)
             }
           }
         }
@@ -207,21 +248,30 @@ Map checkoutRevision(String repo, String revision, String pullId) {
     ]])
 }
 
-/** Uploads the dmg to the nightlies on a timer build, otherwise to the test builds. */
-void uploadDmg(String dmg, String folder, String revision) {
-  String file = dmg.tokenize('/').last()
+void recordWarnings(Map p) {
+  List filters = p.mac ? [includeFile('xbmc/.*')] : [excludeCategory('-Wshorten-64-to-32'), includeFile('xbmc/.*')]
+  if (p.qualityGate) {
+    recordIssues tools: [clang()], filters: filters,
+        qualityGates: [[threshold: p.qualityGate, type: 'TOTAL', criticality: 'FAILURE']]
+  } else {
+    recordIssues tools: [clang()], filters: filters
+  }
+}
+
+/** Uploads the packages to the nightlies on a timer build, otherwise to the test builds. */
+void uploadPackages(String packages, String moved, String folder, String revision) {
   String command
   if (env.BUILD_CAUSE == 'TIMERTRIGGER' || env.UPSTREAM_BUILD_CAUSE == 'TIMERTRIGGER') {
     String nightly = "/var/www/downloads/nightlies/${folder}/${revision}"
     command = """if [ -f "${nightly}" ]; then rm -f "${nightly}"; fi
 mkdir -p "${nightly}"
-mv upload/${file} "${nightly}/\""""
+mv upload/${moved} "${nightly}/\""""
   } else {
-    command = "mv upload/${file} /var/www/downloads/test-builds/${folder}/"
+    command = "mv upload/${moved} /var/www/downloads/test-builds/${folder}/"
   }
   sshPublisher(failOnError: false, publishers: [
     sshPublisherDesc(configName: 'Mirrors', verbose: false, retry: [retries: 3, retryDelay: 30000], transfers: [
-      sshTransfer(sourceFiles: dmg, remoteDirectory: 'upload', flatten: true, execTimeout: 120000,
+      sshTransfer(sourceFiles: packages, remoteDirectory: 'upload', flatten: true, execTimeout: 120000,
           execCommand: command),
     ]),
   ])
