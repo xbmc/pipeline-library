@@ -155,10 +155,10 @@ class BuildDarwinTest extends BasePipelineTest {
     }
 
     @Test
-    void uploadsTestBuildsAndKeepsNoDmg() {
+    void uploadsTestBuildsAndKeepsTheDmg() {
         params.putAll([UPLOAD_RESULT: true, Revision: 'master'])
         script.call(platform: 'osx-arm64')
-        assert archived.isEmpty()
+        assert archived == [[artifacts: 'tools/darwin/packaging/*osx/*arm64.dmg', allowEmptyArchive: false]]
         assert uploads.size() == 1
         Map desc = uploads[0].publishers[0]
         assert desc.configName == 'Mirrors'

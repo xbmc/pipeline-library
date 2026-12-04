@@ -1,9 +1,9 @@
 /*
  * Builds Kodi on the macOS agents the way the freestyle OSX-64 and OSX-ARM64 jobs do: the in-tree
  * tools/buildsteps/<platform> scripts with the jobs' signing setup, parameters, workspace, build
- * name, tests, dmg, upload and warnings gate. `platform` is the buildsteps folder. The pinned
- * commit a BuildMulti job passes reaches the checkout through the git plugin's
- * RevisionParameterAction.
+ * name, tests, upload and warnings gate. `platform` is the buildsteps folder. The dmg is always
+ * archived, as buildKodi archives its packages. The pinned commit a BuildMulti job passes reaches
+ * the checkout through the git plugin's RevisionParameterAction.
  */
 
 import groovy.transform.Field
@@ -167,9 +167,7 @@ def call(Map config) {
               archiveArtifacts artifacts: 'gtestresults.xml', allowEmptyArchive: true
             }
             // A missing dmg fails a build that hasn't already failed
-            if (!upload) {
-              archiveArtifacts artifacts: dmg, allowEmptyArchive: !built
-            }
+            archiveArtifacts artifacts: dmg, allowEmptyArchive: !built
             buildKodi.addonStatusBadge("${env.WORKSPACE}/cmake/addons/.success", "${env.WORKSPACE}/cmake/addons/.failure")
             // The freestyle jobs' upload and warnings recorder skip failed builds
             if (built) {
