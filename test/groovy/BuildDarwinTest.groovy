@@ -118,6 +118,8 @@ class BuildDarwinTest extends BasePipelineTest {
             ['BUILD_BINARY_ADDONS', 'boolean', true], ['ADDONS', 'string', '^peripheral\\.joystick$'],
             ['XCODE_APP', 'choice', null]]
         assert definitions[3].choices == ['Default', '26.0', '15.0', '14.2', '13.1']
+        script.call(platform: 'osx64')
+        assert definitions[3].choices == ['Default', '26.0', '15.0', '14.2', '13.1']
         assert discarder == [daysToKeepStr: '2', artifactNumToKeepStr: '50']
     }
 

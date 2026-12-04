@@ -10,11 +10,10 @@ import groovy.transform.Field
 import hudson.plugins.throttleconcurrents.ThrottleJobProperty
 
 @Field final Map PLATFORMS = [
-  'osx64': [label: 'osx-x86_64', arch: 'x86_64', qualityGate: 4,
-            sdks: ['Default', '260', '15.0', '14.2', '13.1']],
-  'osx-arm64': [label: 'osx-arm64', arch: 'arm64', qualityGate: 5,
-                sdks: ['Default', '26.0', '15.0', '14.2', '13.1']],
+  'osx64': [label: 'osx-x86_64', arch: 'x86_64', qualityGate: 4],
+  'osx-arm64': [label: 'osx-arm64', arch: 'arm64', qualityGate: 5],
 ]
+@Field final List SDKS = ['Default', '26.0', '15.0', '14.2', '13.1']
 @Field final List XCODES = ['Default', 'Xcode_26.0.1.app', 'Xcode_16.0.app', 'Xcode_15.2.app', 'Xcode_14.2.app']
 @Field final List RELEASE_BRANCHES = ['Nexus', 'Omega', 'Piers']
 
@@ -111,7 +110,7 @@ def call(Map config) {
       string(name: 'Revision', defaultValue: 'master', trim: true, description: 'Revision (Branch/Tag/Commit)'),
       string(name: 'GITHUB_REPO', defaultValue: 'xbmc',
           description: 'The repository/fork to build from. (e.g. the name of the github user).'),
-      choice(name: 'SDK_VERSION', choices: p.sdks,
+      choice(name: 'SDK_VERSION', choices: SDKS,
           description: 'Default is decided by the in tree build scripts (see tools/buildsteps/defaultenv). SDK has to be installed on the node'),
       booleanParam(name: 'UPLOAD_RESULT', defaultValue: true,
           description: 'Whether the resulting builds should be uploaded to test-builds'),
