@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   test:
+    name: Pipeline tests (Java ${{ matrix.java }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
