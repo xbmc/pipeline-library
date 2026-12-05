@@ -13,7 +13,7 @@ class BuildPluginTest extends BasePipelineTest {
     def script
     List tasks
     List categories
-    List crons
+    def triggers
     List slack
 
     @BeforeEach
@@ -25,12 +25,13 @@ class BuildPluginTest extends BasePipelineTest {
 
         tasks = null
         categories = []
-        crons = []
+        triggers = null
         slack = []
         helper.registerAllowedMethod('disableResume', [], null)
         helper.registerAllowedMethod('durabilityHint', [String], null)
-        helper.registerAllowedMethod('cron', [String]) { String spec -> crons << spec }
-        helper.registerAllowedMethod('pipelineTriggers', [Object], null)
+        helper.registerAllowedMethod('cron', [String]) { String spec -> [cron: spec] }
+        helper.registerAllowedMethod('pipelineTriggers', [List]) { t -> triggers = t }
+        helper.registerAllowedMethod('pipelineTriggers', [Object]) { t -> triggers = t }
         helper.registerAllowedMethod('parameters', [List], null)
         helper.registerAllowedMethod('parallel', [Map]) { Map t -> tasks = t.keySet().findAll { it != 'failFast' } as List }
         helper.registerAllowedMethod('slackSend', [Map]) { Map m -> slack << m }
@@ -93,11 +94,10 @@ class BuildPluginTest extends BasePipelineTest {
     void runsWeeklyOnlyForTheDevelopmentVersionBranch() {
         binding.getVariable('env').BRANCH_NAME = 'Q'
         script.call(version: 'Q')
-        assert crons == ['@weekly']
-        crons.clear()
+        assert triggers == [[cron: '@weekly']]
         binding.getVariable('env').BRANCH_NAME = 'Piers'
-        script.call(version: 'Piers')
-        assert crons.isEmpty()
+        script.call(version: 'Q')
+        assert triggers == null
     }
 
     @Test
