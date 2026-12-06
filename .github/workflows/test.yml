@@ -24,8 +24,22 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: 9.6.1
+          add-job-summary: on-failure
       - run: gradle test
         working-directory: test
+      - name: Test summary
+        if: always()
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import glob
+          import xml.etree.ElementTree as ET
+          print('### Tests (Java ${{ matrix.java }})\n')
+          print('| Suite | Tests | Failures | Errors | Skipped |')
+          print('| --- | ---: | ---: | ---: | ---: |')
+          for f in sorted(glob.glob('test/build/test-results/test/TEST-*.xml')):
+              s = ET.parse(f).getroot()
+              print('| {name} | {tests} | {failures} | {errors} | {skipped} |'.format(**s.attrib))
+          EOF
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
