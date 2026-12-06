@@ -27,16 +27,18 @@ class LinuxJenkinsfilesTest extends BasePipelineTest {
         assert load('linux-x86_64-gl').subMap(['platform', 'rendersystem']) == [platform: 'Linux_x86_64', rendersystem: 'gl']
         assert load('linux-x86_64-gles').subMap(['platform', 'rendersystem']) == [platform: 'Linux_x86_64', rendersystem: 'gles']
         assert load('linux-arm64-gles').subMap(['platform', 'rendersystem']) == [platform: 'Linux_arm64', rendersystem: 'gles']
+        assert load('linux-arm-gles').subMap(['platform', 'rendersystem']) == [platform: 'Linux_arm', rendersystem: 'gles']
     }
 
     @Test
     void keepsLinuxDockersSettings() {
-        ['linux-x86_64-gl', 'linux-x86_64-gles', 'linux-arm64-gles'].each { job ->
+        ['linux-x86_64-gl', 'linux-x86_64-gles', 'linux-arm64-gles', 'linux-arm-gles'].each { job ->
             Map a = load(job)
             assert a.image == 'kodi/jenkins/linux:latest'
             assert a.qualityGateThreshold == 5
         }
         assert load('linux-x86_64-gl').FILTER_TESTS == '-TestNetwork.PingHost'
         assert load('linux-x86_64-gles').FILTER_TESTS == '-TestNetwork.PingHost'
+        assert load('linux-arm-gles').binary_addons == 'all'
     }
 }
