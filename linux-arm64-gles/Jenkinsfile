@@ -1,0 +1,8 @@
+// Loaded by the linux-arm64-gles job, which takes over linux-docker's arm64 builds
+library 'buildKodi@master'
+buildKodi(
+    platform: 'Linux_arm64',
+    rendersystem: 'gles',
+    image: 'kodi/jenkins/linux:latest',
+    qualityGateThreshold: 5,
+)

@@ -61,7 +61,8 @@ def call(Map buildParams = [:]) {
 
     // Linux
     def renderSystemsValid = ['gles', 'gl']
-    def renderSystemChoices = platform =~ /Linux/ ? renderSystemsValid : 'ignored'
+    def renderSystemChoices = buildParams.containsKey('rendersystem') && renderSystemsValid.contains(buildParams.rendersystem) ? buildParams.rendersystem :
+        platform =~ /Linux/ ? renderSystemsValid : 'ignored'
     def toolChain = buildParams.containsKey('toolchain_path') ? buildParams.toolchain_path : '/usr'
 
     // Android
