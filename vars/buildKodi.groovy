@@ -46,7 +46,7 @@ def call(Map buildParams = [:]) {
         'Android_arm': 'arm-linux-androideabi',
         'Android_arm64': 'aarch64-linux-android',
         'Android_x86': 'i686-linux-android',
-        'Linux_arm': 'arm-linux-gnueabi',
+        'Linux_arm': 'arm-linux-gnueabihf',
         'Linux_arm64': 'aarch64-linux-gnu',
         'Linux_x86_64': 'x86_64-linux-gnu',
         'Ubuntu-ppa': 'linux-native',

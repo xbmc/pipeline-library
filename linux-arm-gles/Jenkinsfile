@@ -1,0 +1,11 @@
+// Loaded by the linux-arm-gles job, which takes over the freestyle LINUX job's arm builds. The image
+// needs the arm-linux-gnueabihf cross compiler.
+library 'buildKodi@master'
+buildKodi(
+    platform: 'Linux_arm',
+    rendersystem: 'gles',
+    image: 'kodi/jenkins/linux:latest',
+    // The LINUX job's ADDONS default
+    binary_addons: 'all',
+    qualityGateThreshold: 5,
+)
