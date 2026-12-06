@@ -33,4 +33,8 @@ test {
     // The tests load the library from source, by paths from the repository root
     workingDir = rootDir.parentFile
     inputs.dir('../vars')
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        exceptionFormat = 'full'
+    }
 }
