@@ -1,0 +1,127 @@
+import com.lesfurets.jenkins.unit.declarative.AgentDeclaration
+import com.lesfurets.jenkins.unit.declarative.DeclarativePipelineTest
+import com.lesfurets.jenkins.unit.declarative.ParametersDeclaration
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+
+class BuildFreeBSDTest extends DeclarativePipelineTest {
+    def script
+    Map params = [:]
+    List scripts = []
+    List checkouts = []
+    List workspaces = []
+    List junit = []
+    List issues = []
+    Map discarder
+    List definitions = []
+    boolean testResults = false
+    String failOn
+
+    @BeforeEach
+    void setUp() {
+        super.setUp()
+        binding.getVariable('env').putAll([JOB_BASE_NAME: 'FreeBSD-pipeline', BUILD_NUMBER: '7'])
+        binding.setVariable('params', params)
+
+        // The library's declarative pipeline doesn't call these for us: record what it declares
+        ParametersDeclaration.metaClass.choice = { Map m -> definitions << m + [type: 'choice'] }
+        ParametersDeclaration.metaClass.string = { Map m -> definitions << m + [type: 'string'] }
+        ParametersDeclaration.metaClass.booleanParam = { Map m -> definitions << m + [type: 'boolean'] }
+        AgentDeclaration.metaClass.customWorkspace = { String w -> workspaces << w }
+
+        helper.registerAllowedMethod('buildDiscarder', [Object], null)
+        helper.registerAllowedMethod('logRotator', [Map]) { Map m -> discarder = m }
+        helper.registerAllowedMethod('retry', [Integer, Closure]) { Integer n, Closure body -> body() }
+        helper.registerAllowedMethod('checkout', [Map]) { Map m -> checkouts << m; [GIT_COMMIT: '0123456789abcdef'] }
+        helper.registerAllowedMethod('sh', [String]) { String s ->
+            scripts << s
+            if (failOn && s.contains(failOn)) {
+                throw new Exception("script returned exit code 2")
+            }
+        }
+        helper.registerAllowedMethod('fileExists', [String]) { String f -> f == 'gtestresults.xml' && testResults }
+        helper.registerAllowedMethod('junit', [Map]) { Map m -> junit << m }
+        helper.registerAllowedMethod('archiveArtifacts', [Map], null)
+        helper.registerAllowedMethod('clang', [], { -> 'clang' })
+        helper.registerAllowedMethod('includeFile', [String]) { String f -> "include:${f}".toString() }
+        helper.registerAllowedMethod('recordIssues', [Map]) { Map m -> issues << m }
+
+        script = loadScript('vars/buildFreeBSD.groovy')
+    }
+
+    @AfterEach
+    void restoreDeclarations() {
+        GroovySystem.metaClassRegistry.removeMetaClass(ParametersDeclaration)
+        GroovySystem.metaClassRegistry.removeMetaClass(AgentDeclaration)
+    }
+
+    @Test
+    void runsTheFreestyleJobsStepsWithBash() {
+        script.call()
+        assert scripts.every { it.startsWith('#!/usr/local/bin/bash\n') }
+        assert scripts.collect { (it =~ /buildsteps\/freebsd\/([\w-]+)/)[0][1] } ==
+            ['prepare-depends', 'configure-depends', 'make-depends', 'prepare-xbmc', 'configure-xbmc', 'make-xbmc',
+             'run-tests']
+        assert scripts[6].contains('if [ "${RUN_TESTS}" == "true" ]')
+    }
+
+    @Test
+    void declaresTheFreestyleJobsParameters() {
+        script.call()
+        assert definitions.collect { [it.name, it.type, it.defaultValue] } == [
+            ['Configuration', 'choice', null], ['Revision', 'string', 'master'], ['UPLOAD_RESULT', 'boolean', false],
+            ['GITHUB_REPO', 'string', 'xbmc'], ['RUN_TESTS', 'boolean', true], ['BUILD_BINARY_ADDONS', 'boolean', false],
+            ['ADDONS', 'string', 'all']]
+        assert discarder == [numToKeepStr: '10', artifactNumToKeepStr: '15']
+    }
+
+    @Test
+    void checksOutTheRevisionFromTheRepository() {
+        params.putAll([GITHUB_REPO: 'lrusak', Revision: 'my-branch'])
+        script.call()
+        assert checkouts[0].branches == [[name: 'my-branch']]
+        assert checkouts[0].userRemoteConfigs[0].url == 'https://github.com/lrusak/xbmc.git'
+        assert binding.getVariable('currentBuild').displayName == 'lrusak-my-branch-0123456-#7'
+        // An empty custom workspace leaves the node's own workspace in use
+        assert workspaces == ['']
+    }
+
+    @Test
+    void buildsReleaseBranchesInTheirOwnWorkspace() {
+        params.putAll([GITHUB_REPO: 'xbmc', Revision: 'Omega'])
+        script.call()
+        assert workspaces == ['workspace/FreeBSD-pipeline-Omega']
+        assert script.workspaceSuffix('lrusak', 'Omega') == ''
+    }
+
+    @Test
+    void publishesTestResultsAndGatesWarnings() {
+        testResults = true
+        script.call()
+        assert junit == [[testResults: 'gtestresults.xml', checksName: 'Tests']]
+        assert issues.size() == 1
+        assert issues[0].filters == ['include:xbmc/.*']
+        assert issues[0].qualityGates == [[threshold: 2, type: 'TOTAL', criticality: 'FAILURE']]
+    }
+
+    @Test
+    void publishesTestResultsButNotWarningsWhenTheBuildFailed() {
+        testResults = true
+        binding.getVariable('currentBuild').currentResult = 'FAILURE'
+        script.publishResults()
+        assert junit.size() == 1
+        assert issues.isEmpty()
+    }
+
+    @Test
+    void stopsAtTheFirstFailedStep() {
+        failOn = 'make-xbmc'
+        try {
+            script.call()
+        } catch (Exception e) {
+        }
+        assert !scripts.any { it.contains('run-tests') }
+        assert junit.isEmpty()
+    }
+}
