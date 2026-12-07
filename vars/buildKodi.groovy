@@ -439,6 +439,36 @@ def call(Map buildParams = [:]) {
         post {
             always {
                 script {
+                    // The package has been archived (and uploaded, if enabled), so the
+                    // workspace copy is a leftover. After FAILURE or ABORTED it may be the
+                    // only copy, so it is kept. publishPattern is a comma-separated list of
+                    // filenames derived from branch names, hence the quoting.
+                    if (currentBuild.currentResult in ['SUCCESS', 'UNSTABLE']) {
+                        def shQuote = { String s -> "'" + s.replace("'", "'\\''") + "'" }
+                        def candidates = (publishPattern ?: '')
+                            .split(',')
+                            .collect { it.trim() }
+                            .findAll { it }
+                        def rejected = candidates.findAll { it.contains('..') }
+                        if (rejected) {
+                            echo "Not removing ${rejected.join(' ')}: escapes the workspace"
+                        }
+                        def cleanTarget = candidates
+                            .findAll { !it.contains('..') }
+                            .collect { shQuote(it) }
+                        if (cleanTarget && env.WORKSPACE) {
+                            echo "Removing ${cleanTarget.join(' ')} from the workspace"
+                            // A failed cleanup must not fail the build.
+                            def cleanupStatus = sh(
+                                returnStatus: true,
+                                script: "cd \"\$WORKSPACE\" && rm -f -- ${cleanTarget.join(' ')}"
+                            )
+                            if (cleanupStatus != 0) {
+                                echo "Workspace cleanup exited ${cleanupStatus}; files left"
+                            }
+                        }
+                    }
+
                     if(env.BUILD_BINARY_ADDONS == 'true') {
                       addonStatusBadge(env.WORKSPACE + '/cmake/addons/.success', env.WORKSPACE + '/cmake/addons/.failure')
                     }
