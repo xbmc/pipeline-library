@@ -1,0 +1,4 @@
+// Loaded by the BuildMulti-PR-pipeline multibranch job through the Remote Jenkinsfile Provider.
+// Pilot: runs this branch's library from the fork, and BuildMulti-PR has to skip the same authors.
+library 'buildKodi-pilot@buildMultiPR'
+buildMultiPR(authors: ['Lukas Rusak'])
