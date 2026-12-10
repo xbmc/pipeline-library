@@ -5,8 +5,7 @@ def call(Map buildParams = [:]) {
     def validParams = [
         'platform', 'rendersystem', 'toolchain_path', 'ndk_version', 'sdk_path',
         'ndk_path', 'image', 'binary_addons', 'buildthreads', 'addons',
-        'RUN_TESTS', 'qualityGateThreshold', 'FILTER_TESTS', 'cli_path',
-        'wasm_sdk_version'
+        'RUN_TESTS', 'qualityGateThreshold', 'FILTER_TESTS', 'cli_path'
     ]
     def unusedParams = buildParams.keySet().findAll { !validParams.contains(it) }
     if (unusedParams) {
@@ -64,9 +63,6 @@ def call(Map buildParams = [:]) {
     def renderSystemsValid = ['gles', 'gl']
     def renderSystemChoices = platform =~ /Linux/ ? renderSystemsValid : 'ignored'
     def toolChain = buildParams.containsKey('toolchain_path') ? buildParams.toolchain_path : '/usr'
-
-    // WASM
-    def wasmSdkVersion = buildParams.containsKey('wasm_sdk_version') ? buildParams.wasm_sdk_version : '7.0.1'
 
     // Android
     def ndksValid = ['28.2.13676358', '27.2.12479018', '26.2.11394342', '21.4.7075529']
@@ -254,7 +250,8 @@ def call(Map buildParams = [:]) {
                                 env.CONFIGEXTRA = "--with-platform=wasm --with-toolchain=\${EMSDK}"
                                 env.filename = 'wasm_packaging/**'
                                 uploadFileName = 'kodi-BUILDREV-wasm'
-                                verifyHash = "_${CONFIGURATION}_${wasmSdkVersion}"
+                                emccVersion = sh(returnStdout: true, script: '$EMSDK/upstream/emscripten/emcc -dumpversion').trim()
+                                verifyHash = "_${CONFIGURATION}_${emccVersion}"
                                 canUpload = false
                                 break
                             case 'Linux_webos':
