@@ -91,6 +91,26 @@ class BuildPluginTest extends BasePipelineTest {
     }
 
     @Test
+    void buildsAndroidInTheAndroidContainer() {
+        List nodes = []
+        List images = []
+        List env = []
+        binding.setVariable('docker', [image: { String i -> images << i; [inside: { String a, Closure c -> c() }] }])
+        helper.registerAllowedMethod('node', [String, Closure]) { String l, Closure c -> nodes << l; c() }
+        helper.registerAllowedMethod('ws', [String, Closure]) { String d, Closure c -> c() }
+        helper.registerAllowedMethod('throttle', [List, Closure]) { List c, Closure b -> b() }
+        helper.registerAllowedMethod('withEnv', [List, Closure]) { List e, Closure c -> env << e; c() }
+        helper.registerAllowedMethod('stage', [String, Closure]) { String n, Closure c -> if (n.startsWith('prepare')) { throw new RuntimeException('stop') }; c() }
+        helper.registerAllowedMethod('parallel', [Map]) { Map t -> t.findAll { k, v -> k != 'failFast' }.each { k, v -> v() } }
+
+        script.call(version: 'Q', platforms: ['android-armv7', 'osx-x86_64'])
+
+        assert nodes == ['docker-android || docker-linux', 'osx-x86_64']
+        assert images == ['kodi/jenkins/android-build:latest']
+        assert env.size() == 1 && 'BUILDTHREADS=6' in env[0] && 'NDK_VERSION=Default' in env[0]
+    }
+
+    @Test
     void runsWeeklyOnlyForTheDevelopmentVersionBranch() {
         binding.getVariable('env').BRANCH_NAME = 'Q'
         script.call(version: 'Q')

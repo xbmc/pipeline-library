@@ -96,149 +96,152 @@ def call(Map addonParams = [:])
 		tasks[platform] = {
 			throttle(["binary-addons/${platform}-${version}"])
 			{
-				node(platform)
+				node(platform.startsWith('android-') ? 'docker-android || docker-linux' : platform)
 				{
 					ws("workspace/binary-addons/kodi-${platform}-${version}")
 					{
 						platformResult["${platform}"] = 'UNKNOWN'
 
-						try
+						runInBuildEnv(platform)
 						{
-							stage("prepare (${platform})")
+							try
 							{
-								pwd = pwd()
-								kodiBranch = version == KODI_CURRENT_DEV_VERSION ? "master" : version
-								checkout([
-									changelog: false,
-									scm: [
-										$class: 'GitSCM',
-										branches: [[name: "*/${kodiBranch}"]],
-										doGenerateSubmoduleConfigurations: false,
-										extensions: [[$class: 'CloneOption', timeout: 20, honorRefspec: true, noTags: true, reference: "${pwd}/../../kodi"]],
-										userRemoteConfigs: [[refspec: "+refs/heads/${kodiBranch}:refs/remotes/origin/${kodiBranch}", url: 'https://github.com/xbmc/xbmc.git']]
-									]
-								])
+								stage("prepare (${platform})")
+								{
+									pwd = pwd()
+									kodiBranch = version == KODI_CURRENT_DEV_VERSION ? "master" : version
+									checkout([
+										changelog: false,
+										scm: [
+											$class: 'GitSCM',
+											branches: [[name: "*/${kodiBranch}"]],
+											doGenerateSubmoduleConfigurations: false,
+											extensions: [[$class: 'CloneOption', timeout: 20, honorRefspec: true, noTags: true, reference: "${pwd}/../../kodi"]],
+											userRemoteConfigs: [[refspec: "+refs/heads/${kodiBranch}:refs/remotes/origin/${kodiBranch}", url: 'https://github.com/xbmc/xbmc.git']]
+										]
+									])
 
-								if (isUnix())
-								{
-									folder = PLATFORMS_VALID[platform]
-									sh "WORKSPACE=`pwd` sh -xe ./tools/buildsteps/${folder}/prepare-depends"
-									folder = PLATFORMS_VALID[platform]
-									sh "WORKSPACE=`pwd` sh -xe ./tools/buildsteps/${folder}/configure-depends"
-									folder = PLATFORMS_VALID[platform]
-									sh "WORKSPACE=`pwd` sh -xe ./tools/buildsteps/${folder}/make-native-depends"
-									sh "git clean -xffd -- tools/depends/target/binary-addons"
-								}
-								else
-								{
-									env.USE_LESSMSI = "YES"
-									folder = PLATFORMS_VALID[platform]
-									bat "tools/buildsteps/${folder}/prepare-env.bat"
-									folder = PLATFORMS_VALID[platform]
-									bat "tools/buildsteps/${folder}/download-dependencies.bat"
-									bat "git clean -xffd -- tools/depends/target/binary-addons"
-								}
-
-								dir("tools/depends/target/binary-addons/${addon}")
-								{
-									if (env.BRANCH_NAME)
+									if (isUnix())
 									{
-										def scmVars = checkout(scm)
-										currentBuild.displayName = scmVars.GIT_BRANCH + '-' + scmVars.GIT_COMMIT.substring(0, 7)
-									}
-									else if ((env.BRANCH_NAME == null) && (repo))
-									{
-										git repo
+										folder = PLATFORMS_VALID[platform]
+										sh "WORKSPACE=`pwd` bash -xe ./tools/buildsteps/${folder}/prepare-depends"
+										folder = PLATFORMS_VALID[platform]
+										sh "WORKSPACE=`pwd` bash -xe ./tools/buildsteps/${folder}/configure-depends"
+										folder = PLATFORMS_VALID[platform]
+										sh "WORKSPACE=`pwd` bash -xe ./tools/buildsteps/${folder}/make-native-depends"
+										sh "git clean -xffd -- tools/depends/target/binary-addons"
 									}
 									else
 									{
-										error 'buildPlugin must be used as part of a Multibranch Pipeline *or* a `repo` argument must be provided'
+										env.USE_LESSMSI = "YES"
+										folder = PLATFORMS_VALID[platform]
+										bat "tools/buildsteps/${folder}/prepare-env.bat"
+										folder = PLATFORMS_VALID[platform]
+										bat "tools/buildsteps/${folder}/download-dependencies.bat"
+										bat "git clean -xffd -- tools/depends/target/binary-addons"
 									}
-								}
 
-								dir("tools/depends/target/binary-addons/addons/${addon}")
-								{
-									writeFile file: "${addon}.txt", text: "${addon} . ."
-									writeFile file: 'platforms.txt', text: 'all'
-								}
-							}
-
-							stage("build (${platform})")
-							{
-								if (isUnix())
-								{
-									dir("tools/depends/target/binary-addons")
+									dir("tools/depends/target/binary-addons/${addon}")
 									{
-										sh "make -j $BUILDTHREADS ADDONS='${addon}' ADDONS_DEFINITION_DIR=`pwd`/addons ADDON_SRC_PREFIX=`pwd` EXTRA_CMAKE_ARGS=\"-DPACKAGE_ZIP=ON -DPACKAGE_DIR=`pwd`/../../../../cmake/addons/build/zips\" PACKAGE=1"
+										if (env.BRANCH_NAME)
+										{
+											def scmVars = checkout(scm)
+											currentBuild.displayName = scmVars.GIT_BRANCH + '-' + scmVars.GIT_COMMIT.substring(0, 7)
+										}
+										else if ((env.BRANCH_NAME == null) && (repo))
+										{
+											git repo
+										}
+										else
+										{
+											error 'buildPlugin must be used as part of a Multibranch Pipeline *or* a `repo` argument must be provided'
+										}
+									}
+
+									dir("tools/depends/target/binary-addons/addons/${addon}")
+									{
+										writeFile file: "${addon}.txt", text: "${addon} . ."
+										writeFile file: 'platforms.txt', text: 'all'
 									}
 								}
-								else
+
+								stage("build (${platform})")
 								{
-									env.ADDONS_DEFINITION_DIR = pwd().replace('\\', '/') + '/tools/depends/target/binary-addons/addons'
-									env.ADDON_SRC_PREFIX = pwd().replace('\\', '/') + '/tools/depends/target/binary-addons'
-									env._MSPDBSRV_ENDPOINT_ = "${platform}-${version}"
-									folder = PLATFORMS_VALID[platform]
-									bat "tools/buildsteps/${folder}/make-addons.bat package ${addon}"
+									if (isUnix())
+									{
+										dir("tools/depends/target/binary-addons")
+										{
+											sh "make -j $BUILDTHREADS ADDONS='${addon}' ADDONS_DEFINITION_DIR=`pwd`/addons ADDON_SRC_PREFIX=`pwd` EXTRA_CMAKE_ARGS=\"-DPACKAGE_ZIP=ON -DPACKAGE_DIR=`pwd`/../../../../cmake/addons/build/zips\" PACKAGE=1"
+										}
+									}
+									else
+									{
+										env.ADDONS_DEFINITION_DIR = pwd().replace('\\', '/') + '/tools/depends/target/binary-addons/addons'
+										env.ADDON_SRC_PREFIX = pwd().replace('\\', '/') + '/tools/depends/target/binary-addons'
+										env._MSPDBSRV_ENDPOINT_ = "${platform}-${version}"
+										folder = PLATFORMS_VALID[platform]
+										bat "tools/buildsteps/${folder}/make-addons.bat package ${addon}"
+									}
+
+									if (fileExists("cmake/addons/.success"))
+									{
+										platformResult["${platform}"] = 'SUCCESS'
+										echo "Successfully built addon: ${addon}"
+									}
+									else if (fileExists("cmake/addons/.failure"))
+									{
+										platformResult["${platform}"] = 'FAILURE'
+										error "Failed to build addon: ${addon}"
+									}
 								}
 
-								if (fileExists("cmake/addons/.success"))
+								stage("archive (${platform})")
 								{
-									platformResult["${platform}"] = 'SUCCESS'
-									echo "Successfully built addon: ${addon}"
+									archiveArtifacts artifacts: "cmake/addons/build/zips/${archiveName}+${platform}/${archiveName}-*.zip"
 								}
-								else if (fileExists("cmake/addons/.failure"))
-								{
-									platformResult["${platform}"] = 'FAILURE'
-									error "Failed to build addon: ${addon}"
-								}
-							}
 
-							stage("archive (${platform})")
-							{
-								archiveArtifacts artifacts: "cmake/addons/build/zips/${archiveName}+${platform}/${archiveName}-*.zip"
-							}
-
-							if (platform in deploy && env.TAG_NAME != null)
-							{
-								stage("deploy (${platform})")
+								if (platform in deploy && env.TAG_NAME != null)
 								{
-									echo "Deploying: ${addon} ${env.TAG_NAME}"
-									versionFolder = VERSIONS_VALID[version]
-									sshPublisher(
-										publishers: [
-											sshPublisherDesc(
-												configName: 'mirrors-upload',
-												transfers: [
-													sshTransfer(
-														removePrefix: 'cmake/addons/build/zips/',
-														sourceFiles: "cmake/addons/build/zips/${archiveName}+${platform}/${archiveName}-*.zip"
-													)
-												]
-											),
-											sshPublisherDesc(
-												configName: 'jenkins-move-addons',
-												transfers: [
-													sshTransfer(
-														execCommand: """jenkins-move-addons.sh ${archiveName} ${versionFolder} ${platform}"""
-													)
-												]
-											)
-										]
-									)
+									stage("deploy (${platform})")
+									{
+										echo "Deploying: ${addon} ${env.TAG_NAME}"
+										versionFolder = VERSIONS_VALID[version]
+										sshPublisher(
+											publishers: [
+												sshPublisherDesc(
+													configName: 'mirrors-upload',
+													transfers: [
+														sshTransfer(
+															removePrefix: 'cmake/addons/build/zips/',
+															sourceFiles: "cmake/addons/build/zips/${archiveName}+${platform}/${archiveName}-*.zip"
+														)
+													]
+												),
+												sshPublisherDesc(
+													configName: 'jenkins-move-addons',
+													transfers: [
+														sshTransfer(
+															execCommand: """jenkins-move-addons.sh ${archiveName} ${versionFolder} ${platform}"""
+														)
+													]
+												)
+											]
+										)
+									}
 								}
 							}
-						}
-						catch (error)
-						{
-							echo "Build failed: ${error}"
-							currentBuild.result  = 'FAILURE'
-							platformResult["${platform}"] = 'FAILURE'
-						}
-						finally
-						{
-							stage("notify")
+							catch (error)
 							{
-								slackNotifier(platformResult["${platform}"], platform)
+								echo "Build failed: ${error}"
+								currentBuild.result  = 'FAILURE'
+								platformResult["${platform}"] = 'FAILURE'
+							}
+							finally
+							{
+								stage("notify")
+								{
+									slackNotifier(platformResult["${platform}"], platform)
+								}
 							}
 						}
 					}
@@ -248,6 +251,24 @@ def call(Map addonParams = [:])
 	}
 
 	parallel(tasks)
+}
+
+def runInBuildEnv(String platform, Closure body)
+{
+	if (!platform.startsWith('android-'))
+	{
+		body()
+		return
+	}
+
+	def tarballs = '/home/jenkins/jenkins-root/workspace/xbmc-tarballs'
+	docker.image('kodi/jenkins/android-build:latest').inside("--init --userns=keep-id -v ${tarballs}:${tarballs}:rw")
+	{
+		withEnv(['SDK_PATH=/home/jenkins/android-tools/android-sdk-linux', "TARBALLS=${tarballs}", 'NDK_VERSION=Default', 'BUILDTHREADS=6'])
+		{
+			body()
+		}
+	}
 }
 
 def extendedChoice(name, choices, defaultchoice, desc)
