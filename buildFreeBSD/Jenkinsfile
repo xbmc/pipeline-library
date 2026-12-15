@@ -1,0 +1,4 @@
+// Loaded by the FreeBSD-pipeline job. Run it once by hand before a BuildMulti job starts it, so it
+// declares its parameters.
+library 'buildKodi@master'
+buildFreeBSD()
