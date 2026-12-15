@@ -166,17 +166,15 @@ class BuildMultiPRTest extends BasePipelineTest {
     @Test
     void passesThePRAndPinsTheMergeCommit() {
         script.call()
-        Map gl = paramsOf('linux-docker', [RENDERSYSTEM: 'gl'])
+        Map gl = paramsOf('linux-x86_64-gl-pipeline')
         assert gl.pin == MERGE_SHA
-        assert gl.params.subMap(['Revision', 'GITHUB_REPO', 'UPLOAD_RESULT', 'BUILD_BINARY_ADDONS', 'PLATFORM',
-            'RUN_TESTS', 'FILTER_TESTS', 'ghprbPullId', 'ghprbTargetBranch', 'ghprbActualCommit', 'sha1']) == [
+        assert gl.params.subMap(['Revision', 'GITHUB_REPO', 'UPLOAD_RESULT', 'BUILD_BINARY_ADDONS', 'RUN_TESTS',
+            'ghprbPullId', 'ghprbTargetBranch', 'ghprbActualCommit', 'sha1']) == [
             Revision: 'PR123', GITHUB_REPO: 'xbmc', UPLOAD_RESULT: 'false', BUILD_BINARY_ADDONS: 'false',
-            PLATFORM: 'Linux_x86_64', RUN_TESTS: 'true', FILTER_TESTS: '-TestNetwork.PingHost',
-            ghprbPullId: '123', ghprbTargetBranch: 'master', ghprbActualCommit: 'headsha',
+            RUN_TESTS: 'true', ghprbPullId: '123', ghprbTargetBranch: 'master', ghprbActualCommit: 'headsha',
             sha1: 'origin/pr/123/merge']
-        assert paramsOf('LINUX').params.RENDER_SYSTEM == 'gles'
-        assert !paramsOf('LINUX').params.containsKey('RENDERSYSTEM')
-        assert paramsOf('linux-docker', [PLATFORM: 'Linux_arm64']).params.RENDERSYSTEM == 'gles'
+        // The Linux jobs' Jenkinsfiles set the platform and render system
+        assert !gl.params.keySet().any { it in ['PLATFORM', 'RENDERSYSTEM', 'RENDER_SYSTEM', 'FILTER_TESTS'] }
     }
 
     @Test

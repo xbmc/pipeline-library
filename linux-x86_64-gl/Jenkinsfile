@@ -1,0 +1,9 @@
+// Loaded by the linux-x86_64-gl job, which takes over linux-docker's x86_64 gl builds
+library 'buildKodi@master'
+buildKodi(
+    platform: 'Linux_x86_64',
+    rendersystem: 'gl',
+    image: 'kodi/jenkins/linux:latest',
+    qualityGateThreshold: 5,
+    FILTER_TESTS: '-TestNetwork.PingHost',
+)
