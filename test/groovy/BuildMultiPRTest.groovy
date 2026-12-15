@@ -159,8 +159,8 @@ class BuildMultiPRTest extends BasePipelineTest {
     void startsWin32InsteadOfWinArm64OnReleaseBranches() {
         pr.base = 'Piers'
         script.call()
-        assert scheduledJobs().contains('WIN-32')
-        assert !scheduledJobs().contains('WIN-ARM64')
+        assert scheduledJobs().contains('WIN-32-pipeline')
+        assert !scheduledJobs().contains('WIN-ARM64-pipeline')
     }
 
     @Test
@@ -221,7 +221,7 @@ class BuildMultiPRTest extends BasePipelineTest {
 
     @Test
     void reportsUnstableAsAFailedStatus() {
-        results['WIN-64'] = ['UNSTABLE']
+        results['WIN-64-pipeline'] = ['UNSTABLE']
         script.call()
         assert result() == 'UNSTABLE'
         assert statuses.last() == ['headsha', 'FAILURE', 'Build finished. ']
@@ -289,9 +289,9 @@ class BuildMultiPRTest extends BasePipelineTest {
     @Test
     void retriesAKnownFailureOnce() {
         knownFailure = true
-        results['WIN-64'] = ['FAILURE', 'FAILURE', 'SUCCESS']
+        results['WIN-64-pipeline'] = ['FAILURE', 'FAILURE', 'SUCCESS']
         script.call()
-        assert scheduledJobs().count('WIN-64') == 2
+        assert scheduledJobs().count('WIN-64-pipeline') == 2
         assert result() == 'FAILURE'
     }
 
@@ -306,18 +306,18 @@ class BuildMultiPRTest extends BasePipelineTest {
 
     @Test
     void doesNotRetryAnUnknownFailure() {
-        results['WIN-64'] = ['FAILURE', 'SUCCESS']
+        results['WIN-64-pipeline'] = ['FAILURE', 'SUCCESS']
         script.call()
-        assert scheduledJobs().count('WIN-64') == 1
+        assert scheduledJobs().count('WIN-64-pipeline') == 1
         assert result() == 'FAILURE'
     }
 
     @Test
     void doesNotRetryAnAbortedJob() {
         knownFailure = true
-        results['WIN-64'] = ['ABORTED', 'SUCCESS']
+        results['WIN-64-pipeline'] = ['ABORTED', 'SUCCESS']
         script.call()
-        assert scheduledJobs().count('WIN-64') == 1
+        assert scheduledJobs().count('WIN-64-pipeline') == 1
     }
 
     // Errors and aborts
@@ -333,14 +333,14 @@ class BuildMultiPRTest extends BasePipelineTest {
     @Test
     void stopsTheRunningJobWhenAborted() {
         script.metaClass.runState = { String runId ->
-            if (runId.startsWith('WIN-64#')) {
+            if (runId.startsWith('WIN-64-pipeline#')) {
                 throw new FlowInterruptedException(Result.ABORTED)
             }
             [building: false, result: 'SUCCESS', name: runId]
         }
         // JenkinsPipelineUnit's parallel rethrows a branch's exception as a RuntimeException
         assertThrows(Exception) { script.call() }
-        assert stopped.any { it.startsWith('WIN-64#') }
+        assert stopped.any { it.startsWith('WIN-64-pipeline#') }
         assert statuses.last() == ['headsha', 'FAILURE', 'Build finished. ']
         assert reviews == 0
     }

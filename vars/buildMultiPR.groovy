@@ -67,10 +67,10 @@ import org.kohsuke.github.GitHub
   [name: 'TVOS', job: 'TVOS', retries: 2],
   [name: 'OSX-64', job: 'OSX-64', retries: 2],
   [name: 'OSX-ARM64', job: 'OSX-ARM64', retries: 2],
-  [name: 'WIN-32', job: 'WIN-32', notOn: 'master'],
-  [name: 'WIN-64', job: 'WIN-64'],
-  [name: 'WIN-ARM64', job: 'WIN-ARM64', onlyOn: 'master'],
-  [name: 'WIN-UWP-64', job: 'WIN-UWP-64'],
+  [name: 'WIN-32', job: 'WIN-32-pipeline', notOn: 'master'],
+  [name: 'WIN-64', job: 'WIN-64-pipeline'],
+  [name: 'WIN-ARM64', job: 'WIN-ARM64-pipeline', onlyOn: 'master'],
+  [name: 'WIN-UWP-64', job: 'WIN-UWP-64-pipeline'],
   // Gets the PR as ghprbPullId instead of Revision
   [name: 'webos-docker', job: 'webos-docker', noRevision: true, params: [qualityGateThreshold: '2']],
 ]
