@@ -21,6 +21,7 @@ import hudson.model.StringParameterValue
 import hudson.plugins.git.RevisionParameterAction
 import java.util.regex.Pattern
 import jenkins.model.Jenkins
+import org.eclipse.jgit.transport.URIish
 import org.jenkinsci.plugins.github_branch_source.Connector
 import org.jenkinsci.plugins.workflow.steps.FlowInterruptedException
 import org.kohsuke.github.GHCommitState
@@ -433,7 +434,8 @@ Long schedule(String jobName, Map params, String pin, Run upstream) {
     new CauseAction(new Cause.UpstreamCause(upstream)),
   ]
   if (pin) {
-    actions.add(new RevisionParameterAction(pin))
+    // Only for xbmc/xbmc: the git plugin would also apply it to the pipeline library's checkout
+    actions.add(new RevisionParameterAction(pin, new URIish('https://github.com/xbmc/xbmc.git')))
   }
   def result = Queue.getInstance().schedule2((Queue.Task) job, 0, actions)
   if (result.item == null) {

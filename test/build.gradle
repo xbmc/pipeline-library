@@ -28,6 +28,7 @@ dependencies {
     testImplementation 'org.jenkins-ci.plugins:script-security:1369.v9b_98a_4e95b_2d@jar'
     testImplementation 'org.jenkins-ci.plugins.workflow:workflow-step-api:724.v538c2362b_dfb_@jar'
     testImplementation 'org.jenkins-ci.plugins:git:5.11.0@jar'
+    testImplementation 'org.eclipse.jgit:org.eclipse.jgit:7.2.1.202505142326-r'
     testImplementation 'org.jenkins-ci.plugins:github-branch-source:1917.v9ee8a_39b_3d0d@jar'
     testImplementation 'org.kohsuke:github-api:1.330'
 }
