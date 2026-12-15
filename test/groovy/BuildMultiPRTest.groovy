@@ -231,7 +231,7 @@ class BuildMultiPRTest extends BasePipelineTest {
 
     @Test
     void reportsFailure() {
-        results['OSX-64'] = ['FAILURE']
+        results['OSX-64-pipeline'] = ['FAILURE']
         script.call()
         assert result() == 'FAILURE'
         assert statuses.last() == ['headsha', 'FAILURE', 'Build finished. ']
@@ -242,7 +242,7 @@ class BuildMultiPRTest extends BasePipelineTest {
     @Test
     void reportsRepeatedFailure() {
         binding.getVariable('currentBuild').previousBuild = [result: 'FAILURE']
-        results['OSX-64'] = ['FAILURE']
+        results['OSX-64-pipeline'] = ['FAILURE']
         script.call()
         assert slack[0].message.contains(' Still Failing after ')
     }
@@ -256,7 +256,7 @@ class BuildMultiPRTest extends BasePipelineTest {
 
     @Test
     void failsWhenAJobIsAborted() {
-        results['TVOS'] = ['ABORTED']
+        results['TVOS-pipeline'] = ['ABORTED']
         script.call()
         assert result() == 'FAILURE'
     }
@@ -298,9 +298,9 @@ class BuildMultiPRTest extends BasePipelineTest {
     @Test
     void retriesAKnownFailureTwiceOnApple() {
         knownFailure = true
-        results['IOS-ARM64'] = ['FAILURE', 'UNSTABLE', 'SUCCESS']
+        results['IOS-ARM64-pipeline'] = ['FAILURE', 'UNSTABLE', 'SUCCESS']
         script.call()
-        assert scheduledJobs().count('IOS-ARM64') == 3
+        assert scheduledJobs().count('IOS-ARM64-pipeline') == 3
         assert result() == 'SUCCESS' || result() == null
     }
 
