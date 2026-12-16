@@ -127,6 +127,7 @@ def call(Map buildParams = [:]) {
     pipeline {
         options {
             skipDefaultCheckout true
+            disableConcurrentBuilds()
             buildDiscarder(logRotator(daysToKeepStr: '7', numToKeepStr: '35', artifactNumToKeepStr: '20'))
         }
 
