@@ -169,7 +169,7 @@ class BuildWindowsTest extends DeclarativePipelineTest {
         ['x64', 'win32', 'arm64', 'x64-uwp'].each { script.call(platform: it) }
         assert retries.findAll { it == 5 } == [5, 5, 5, 5]
         assert checkouts*.extensions.every { it == [
-            [$class: 'CloneOption', shallow: false, noTags: false, reference: '', timeout: 60, depth: 0, honorRefspec: true],
+            [$class: 'CloneOption', shallow: false, noTags: false, reference: 'C:/ws/../kodi', timeout: 60, depth: 0, honorRefspec: true],
             [$class: 'CheckoutOption', timeout: 20], [$class: 'PruneStaleBranch']] }
     }
 

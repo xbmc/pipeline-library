@@ -21,7 +21,7 @@ class BuildFreeBSDTest extends DeclarativePipelineTest {
     @BeforeEach
     void setUp() {
         super.setUp()
-        binding.getVariable('env').putAll([JOB_BASE_NAME: 'FreeBSD-pipeline', BUILD_NUMBER: '7'])
+        binding.getVariable('env').putAll([JOB_BASE_NAME: 'FreeBSD-pipeline', BUILD_NUMBER: '7', WORKSPACE: '/ws'])
         binding.setVariable('params', params)
 
         // The library's declarative pipeline doesn't call these for us: record what it declares
@@ -83,6 +83,8 @@ class BuildFreeBSDTest extends DeclarativePipelineTest {
         assert checkouts[0].branches == [[name: 'my-branch']]
         assert checkouts[0].userRemoteConfigs[0].url == 'https://github.com/lrusak/xbmc.git'
         assert binding.getVariable('currentBuild').displayName == 'lrusak-my-branch-0123456-#7'
+        assert checkouts[0].extensions[0].subMap(['reference', 'timeout', 'honorRefspec']) ==
+            [reference: '/ws/../kodi', timeout: 60, honorRefspec: true]
         // An empty custom workspace leaves the node's own workspace in use
         assert workspaces == ['']
     }

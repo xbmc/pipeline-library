@@ -35,6 +35,7 @@ def call() {
   // The first build has no parameters yet, so it takes the defaults
   String repo = params.GITHUB_REPO ?: 'xbmc'
   String revision = params.Revision ?: 'master'
+  String pullId = env.ghprbPullId && env.ghprbPullId != 'null' ? env.ghprbPullId : null
   String suffix = workspaceSuffix(repo, revision, env.ghprbGhRepository, env.ghprbTargetBranch)
   // The node's default workspace is workspace/<job>; asking for it again gives <job>@2
   String workspace = suffix ? "workspace/${env.JOB_BASE_NAME}${suffix}" : ''
@@ -69,7 +70,7 @@ def call() {
         steps {
           script {
             // The freestyle job's SCM checkout retry count of 4: five attempts
-            Map scm = retry(5) { checkoutRevision(repo, revision) }
+            Map scm = retry(5) { checkoutRevision(repo, revision, pullId) }
             currentBuild.displayName = "${repo}-${revision}-${scm.GIT_COMMIT.take(7)}-#${env.BUILD_NUMBER}"
           }
         }
@@ -106,14 +107,18 @@ void publishResults() {
   }
 }
 
-Map checkoutRevision(String repo, String revision) {
+Map checkoutRevision(String repo, String revision, String pullId) {
+  String refspec = "+refs/heads/*:refs/remotes/origin/* +refs/heads/*:refs/remotes/${repo}/*"
+  if (pullId) {
+    refspec += " +refs/pull/${pullId}/*:refs/remotes/origin/pr/${pullId}/* +refs/pull/${pullId}/*:refs/remotes/${repo}/pr/${pullId}/*"
+  }
   return checkout([$class: 'GitSCM',
     branches: [[name: revision]],
     browser: [$class: 'GithubWeb', repoUrl: "https://github.com/${repo}/xbmc/"],
-    userRemoteConfigs: [[url: "https://github.com/${repo}/xbmc.git", credentialsId: 'github-app-xbmc',
-      refspec: "+refs/heads/*:refs/remotes/origin/* +refs/heads/*:refs/remotes/${repo}/*"]],
+    userRemoteConfigs: [[url: "https://github.com/${repo}/xbmc.git", credentialsId: 'github-app-xbmc', refspec: refspec]],
     extensions: [
-      [$class: 'CloneOption', shallow: false, noTags: false, reference: '', timeout: 40, depth: 0, honorRefspec: false],
+      [$class: 'CloneOption', shallow: false, noTags: false, reference: "${env.WORKSPACE}/../kodi", timeout: 60, depth: 0,
+       honorRefspec: true],
       [$class: 'CheckoutOption', timeout: 20],
       [$class: 'PruneStaleBranch'],
     ]])

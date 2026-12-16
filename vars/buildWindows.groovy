@@ -214,7 +214,7 @@ Map checkoutRevision(String repo, String revision, String pullId) {
     browser: [$class: 'GithubWeb', repoUrl: "https://github.com/${repo}/xbmc/"],
     userRemoteConfigs: [[url: "https://github.com/${repo}/xbmc.git", credentialsId: 'github-app-xbmc', refspec: refspec]],
     extensions: [
-      [$class: 'CloneOption', shallow: false, noTags: false, reference: '', timeout: 60, depth: 0, honorRefspec: true],
+      [$class: 'CloneOption', shallow: false, noTags: false, reference: "${env.WORKSPACE}/../kodi", timeout: 60, depth: 0, honorRefspec: true],
       [$class: 'CheckoutOption', timeout: 20],
       [$class: 'PruneStaleBranch'],
     ]])
