@@ -68,6 +68,8 @@ import org.kohsuke.github.GitHub
   [name: 'WIN-64', job: 'WIN-64-pipeline'],
   [name: 'WIN-ARM64', job: 'WIN-ARM64-pipeline', onlyOn: 'master'],
   [name: 'WIN-UWP-64', job: 'WIN-UWP-64-pipeline'],
+  // Not in BuildMulti-PR, which had wasm disabled
+  [name: 'wasm', job: 'wasm-pipeline', onlyOn: 'master'],
   // Gets the PR as ghprbPullId instead of Revision
   [name: 'webos-docker', job: 'webos-docker', noRevision: true, params: [qualityGateThreshold: '2']],
 ]

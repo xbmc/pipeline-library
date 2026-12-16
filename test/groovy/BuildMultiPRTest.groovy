@@ -10,7 +10,7 @@ class BuildMultiPRTest extends BasePipelineTest {
     static final String MERGE_SHA = 'abcdef1234567890'
     static final List MASTER_PLATFORMS = ['android-arm-docker', 'android-arm64-docker', 'android-x86-docker',
         'LINUX-64-GL-docker', 'LINUX-64-GLES-docker', 'LINUX-arm-GLES', 'LINUX-aarch64-GLES-docker', 'IOS-ARM64',
-        'TVOS', 'OSX-64', 'OSX-ARM64', 'WIN-64', 'WIN-ARM64', 'WIN-UWP-64', 'webos-docker']
+        'TVOS', 'OSX-64', 'OSX-ARM64', 'WIN-64', 'WIN-ARM64', 'WIN-UWP-64', 'wasm', 'webos-docker']
 
     def script
     Map pr
@@ -161,6 +161,7 @@ class BuildMultiPRTest extends BasePipelineTest {
         script.call()
         assert scheduledJobs().contains('WIN-32-pipeline')
         assert !scheduledJobs().contains('WIN-ARM64-pipeline')
+        assert !scheduledJobs().contains('wasm-pipeline')
     }
 
     @Test
