@@ -6,6 +6,7 @@
  *
  * `cron` is BuildMulti-All's timer. Leave it out until the pipeline takes over the nightly, or both
  * jobs build it.
+ * `revision` is the default of the Revision parameter, for a job of its own for a release branch.
  */
 
 import groovy.transform.Field
@@ -18,11 +19,12 @@ import hudson.model.Run
 def call(Map config = [:]) {
   boolean isChoice = config.choice as boolean
   List platforms = platformJobs.forMode(isChoice ? 'choice' : 'all')
+  String defaultRevision = config.revision ?: 'master'
 
   List definitions = [
     choice(name: 'Configuration', choices: ['Default', 'Release', 'Debug'],
         description: 'Default is decided by the in tree build scripts (see tools/buildsteps/defaultenv).'),
-    string(name: 'Revision', defaultValue: 'master', description: 'Revision (Branch/Tag/Commit)'),
+    string(name: 'Revision', defaultValue: defaultRevision, description: 'Revision (Branch/Tag/Commit)'),
     string(name: 'GITHUB_REPO', defaultValue: 'xbmc',
         description: 'The repository/fork to build from (e.g. the name of the GitHub user).'),
     booleanParam(name: 'UPLOAD_RESULT', defaultValue: true,
@@ -44,7 +46,8 @@ def call(Map config = [:]) {
   ])
 
   // The first build has no parameters yet, so it takes the defaults
-  Map current = currentParams(params)
+  Map current = currentParams(params, defaultRevision)
+  platforms = platforms.findAll { !it.onlyOn || it.onlyOn == current.Revision }
   if (isChoice) {
     platforms = ticked(platforms, params)
   }
@@ -107,10 +110,10 @@ void notifySlack(String result) {
 
 /** The job's own parameters, which MultiJob passes on to every platform job. */
 @NonCPS
-Map currentParams(Map params) {
+Map currentParams(Map params, String defaultRevision) {
   return [
     Configuration: params.Configuration ?: 'Default',
-    Revision: params.Revision ?: 'master',
+    Revision: params.Revision ?: defaultRevision,
     GITHUB_REPO: params.GITHUB_REPO ?: 'xbmc',
     UPLOAD_RESULT: (params.UPLOAD_RESULT != false).toString(),
     RUN_TESTS: (params.RUN_TESTS != false).toString(),

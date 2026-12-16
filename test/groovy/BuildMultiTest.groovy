@@ -137,6 +137,29 @@ class BuildMultiTest extends BasePipelineTest {
     }
 
     @Test
+    void allBuildsWasmOnlyForMaster() {
+        script.call()
+        assert started.containsKey('wasm')
+        started.clear()
+        params.Revision = 'Piers'
+        script.call()
+        assert started.keySet() as List == ALL - 'wasm'
+    }
+
+    @Test
+    void allTakesTheRevisionDefaultFromTheJob() {
+        script.call(revision: 'Piers')
+        assert definitions.find { it.name == 'Revision' }.defaultValue == 'Piers'
+        assert started['OSX-64'].params.Revision == 'Piers'
+        assert !started.containsKey('wasm')
+        started.clear()
+        params.Revision = 'master'
+        script.call(revision: 'Piers')
+        assert started['OSX-64'].params.Revision == 'master'
+        assert started.containsKey('wasm')
+    }
+
+    @Test
     void setsNoTimerUnlessGivenOne() {
         script.call()
         assert crons.isEmpty()
