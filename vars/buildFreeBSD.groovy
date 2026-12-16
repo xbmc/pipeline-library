@@ -9,6 +9,8 @@
 
 import groovy.transform.Field
 
+@Field final List RELEASE_BRANCHES = ['Nexus', 'Omega', 'Piers']
+
 // Each step runs with the agent's bash, as the freestyle job's shell steps do: /bin/sh on FreeBSD
 // isn't bash, and a script with its own #! line runs without sh's -e.
 @Field final String BASH = '#!/usr/local/bin/bash\n'
@@ -33,7 +35,7 @@ def call() {
   // The first build has no parameters yet, so it takes the defaults
   String repo = params.GITHUB_REPO ?: 'xbmc'
   String revision = params.Revision ?: 'master'
-  String suffix = workspaceSuffix(repo, revision)
+  String suffix = workspaceSuffix(repo, revision, env.ghprbGhRepository, env.ghprbTargetBranch)
   // The node's default workspace is workspace/<job>; asking for it again gives <job>@2
   String workspace = suffix ? "workspace/${env.JOB_BASE_NAME}${suffix}" : ''
 
@@ -117,8 +119,14 @@ Map checkoutRevision(String repo, String revision) {
     ]])
 }
 
-/** A workspace of its own for each release branch of xbmc's own repository. */
+/** A workspace of its own for each release branch of xbmc's own repository, or a PR to one. */
 @NonCPS
-String workspaceSuffix(String repo, String revision) {
-  return repo == 'xbmc' && revision in ['Nexus', 'Omega', 'Piers'] ? '-' + revision : ''
+String workspaceSuffix(String repo, String revision, String ghRepository, String targetBranch) {
+  if (repo == 'xbmc' && revision in RELEASE_BRANCHES) {
+    return '_' + revision
+  }
+  if (ghRepository == 'xbmc/xbmc' && targetBranch in RELEASE_BRANCHES) {
+    return '_' + targetBranch
+  }
+  return ''
 }
