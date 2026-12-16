@@ -171,12 +171,12 @@ def call(Map config) {
           description: 'The repository/fork to build from. (e.g. the name of the github user).')
       choice(name: 'SDK_VERSION', choices: p.sdks,
           description: 'Default is decided by the in tree build scripts (see tools/buildsteps/defaultenv). SDK has to be installed on the node')
-      booleanParam(name: 'UPLOAD_RESULT', defaultValue: p.upload,
-          description: 'Whether the resulting builds should be uploaded to test-builds')
-      booleanParam(name: 'RUN_TESTS', defaultValue: p.mac ?: false,
-          description: 'Turn this on if you want to build and run the xbmc unit tests based on gtest.')
       booleanParam(name: 'BUILD_BINARY_ADDONS', defaultValue: true, description: 'Whether binary addons should be built or not.')
       string(name: 'ADDONS', defaultValue: addons, trim: true, description: 'Which binary addons should be built.')
+      booleanParam(name: 'RUN_TESTS', defaultValue: p.mac ?: false,
+          description: 'Turn this on if you want to build and run the xbmc unit tests based on gtest.')
+      booleanParam(name: 'UPLOAD_RESULT', defaultValue: p.upload,
+          description: 'Whether the resulting builds should be uploaded to test-builds')
       choice(name: 'XCODE_APP', choices: xcodes,
           description: 'Whether to use a specific xcode for building. Default comes from defaultenv (source tree).')
     }

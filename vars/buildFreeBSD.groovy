@@ -50,13 +50,13 @@ def call() {
       string(name: 'Revision', defaultValue: 'master', trim: true, description: 'Revision (Branch/Tag/Commit)')
       string(name: 'GITHUB_REPO', defaultValue: 'xbmc',
           description: 'The repository/fork to build from. (e.g. the name of the github user).')
-      booleanParam(name: 'UPLOAD_RESULT', defaultValue: false,
-          description: "Whether the resulting builds should be uploaded to test-builds / Note: doesn't do anything yet")
-      booleanParam(name: 'RUN_TESTS', defaultValue: true,
-          description: 'Turn this on if you want to build and run the xbmc unit tests based on gtest.')
       booleanParam(name: 'BUILD_BINARY_ADDONS', defaultValue: false,
           description: 'Whether binary addons should be built or not.')
       string(name: 'ADDONS', defaultValue: 'all', trim: true, description: 'Which binary addons should be built.')
+      booleanParam(name: 'RUN_TESTS', defaultValue: true,
+          description: 'Turn this on if you want to build and run the xbmc unit tests based on gtest.')
+      booleanParam(name: 'UPLOAD_RESULT', defaultValue: false,
+          description: "Whether the resulting builds should be uploaded to test-builds / Note: doesn't do anything yet")
     }
     agent {
       node {

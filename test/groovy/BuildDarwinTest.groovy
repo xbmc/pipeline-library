@@ -156,9 +156,9 @@ class BuildDarwinTest extends DeclarativePipelineTest {
         script.call(platform: 'osx-arm64')
         assert definitions.collect { [it.name, it.type, it.defaultValue] } == [
             ['Configuration', 'choice', null], ['Revision', 'string', 'master'], ['GITHUB_REPO', 'string', 'xbmc'],
-            ['SDK_VERSION', 'choice', null], ['UPLOAD_RESULT', 'boolean', true], ['RUN_TESTS', 'boolean', true],
-            ['BUILD_BINARY_ADDONS', 'boolean', true], ['ADDONS', 'string', '^peripheral\\.joystick$'],
-            ['XCODE_APP', 'choice', null]]
+            ['SDK_VERSION', 'choice', null], ['BUILD_BINARY_ADDONS', 'boolean', true],
+            ['ADDONS', 'string', '^peripheral\\.joystick$'], ['RUN_TESTS', 'boolean', true],
+            ['UPLOAD_RESULT', 'boolean', true], ['XCODE_APP', 'choice', null]]
         assert definitions[3].choices == ['Default', '26.0', '15.0', '14.2', '13.1']
         definitions.clear()
         script.call(platform: 'osx64')

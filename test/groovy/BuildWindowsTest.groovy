@@ -150,9 +150,9 @@ class BuildWindowsTest extends DeclarativePipelineTest {
         script.call(platform: 'x64')
         assert definitions.collect { [it.name, it.type, it.defaultValue, it.trim] } == [
             ['Configuration', 'choice', null, null], ['Revision', 'string', 'master', true],
-            ['GITHUB_REPO', 'string', 'xbmc', null], ['UPLOAD_RESULT', 'boolean', true, null],
-            ['RUN_TESTS', 'boolean', true, null], ['BUILD_BINARY_ADDONS', 'boolean', true, null],
-            ['ADDONS', 'string', '^peripheral\\.joystick$', true]]
+            ['GITHUB_REPO', 'string', 'xbmc', null], ['BUILD_BINARY_ADDONS', 'boolean', true, null],
+            ['ADDONS', 'string', '^peripheral\\.joystick$', true], ['RUN_TESTS', 'boolean', true, null],
+            ['UPLOAD_RESULT', 'boolean', true, null]]
         assert definitions[0].choices == ['Default', 'Debug', 'Release']
         assert discarder == [daysToKeepStr: '7', numToKeepStr: '35', artifactNumToKeepStr: '20']
     }
