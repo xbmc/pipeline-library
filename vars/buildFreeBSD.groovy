@@ -42,7 +42,7 @@ def call() {
     options {
       skipDefaultCheckout()
       disableConcurrentBuilds()
-      buildDiscarder(logRotator(numToKeepStr: '10', artifactNumToKeepStr: '15'))
+      buildDiscarder(logRotator(daysToKeepStr: '7', numToKeepStr: '35', artifactNumToKeepStr: '20'))
     }
     parameters {
       choice(name: 'Configuration', choices: ['Default', 'Debug', 'Release'],

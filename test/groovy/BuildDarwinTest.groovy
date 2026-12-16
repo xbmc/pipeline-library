@@ -163,7 +163,7 @@ class BuildDarwinTest extends DeclarativePipelineTest {
         definitions.clear()
         script.call(platform: 'osx64')
         assert definitions[3].choices == ['Default', '26.0', '15.0', '14.2', '13.1']
-        assert discarder == [daysToKeepStr: '2', artifactNumToKeepStr: '50']
+        assert discarder == [daysToKeepStr: '7', numToKeepStr: '35', artifactNumToKeepStr: '20']
     }
 
     @Test

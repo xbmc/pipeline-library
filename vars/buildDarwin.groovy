@@ -160,7 +160,7 @@ def call(Map config) {
     options {
       skipDefaultCheckout()
       disableConcurrentBuilds()
-      buildDiscarder(logRotator(daysToKeepStr: '2', artifactNumToKeepStr: '50'))
+      buildDiscarder(logRotator(daysToKeepStr: '7', numToKeepStr: '35', artifactNumToKeepStr: '20'))
       ansiColor('xterm')
     }
     parameters {

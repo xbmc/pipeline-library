@@ -78,7 +78,7 @@ class BuildFreeBSDTest extends DeclarativePipelineTest {
             ['Configuration', 'choice', null], ['Revision', 'string', 'master'], ['GITHUB_REPO', 'string', 'xbmc'],
             ['UPLOAD_RESULT', 'boolean', false], ['RUN_TESTS', 'boolean', true], ['BUILD_BINARY_ADDONS', 'boolean', false],
             ['ADDONS', 'string', 'all']]
-        assert discarder == [numToKeepStr: '10', artifactNumToKeepStr: '15']
+        assert discarder == [daysToKeepStr: '7', numToKeepStr: '35', artifactNumToKeepStr: '20']
     }
 
     @Test

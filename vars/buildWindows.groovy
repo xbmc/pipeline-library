@@ -26,8 +26,7 @@ import groovy.transform.Field
             packages: 'project/Win32BuildSetup/*Setup-*-x86.exe',
             transfers: [[files: '*Setup-*', nightly: '*Setup-*-x86.exe', test: '*Setup-*-x86.*']]],
   'arm64': [label: 'winarm64', upload: false, binaryAddons: false, runTests: false,
-            discarder: [numToKeepStr: '10', artifactNumToKeepStr: '15'], setup: 'project/Win32BuildSetup',
-            uploadTo: 'windows/winarm64', packages: 'project/Win32BuildSetup/*Setup-*-arm64.exe',
+            setup: 'project/Win32BuildSetup', uploadTo: 'windows/winarm64', packages: 'project/Win32BuildSetup/*Setup-*-arm64.exe',
             transfers: [[files: '*Setup-*', nightly: '*Setup-*-arm64.exe', test: '*Setup-*-arm64.*']]],
   'x64-uwp': [label: 'winUWP', upload: true, binaryAddons: true, runTests: true, uwp: true, gatedDepends: true,
               mingwlibs: 'clean', setup: 'project/UWPBuildSetup', uploadTo: 'windows/uwp64', verbose: true,
@@ -81,7 +80,6 @@ def call(Map config) {
   String workspace = suffix ? "workspace/${env.JOB_BASE_NAME}${suffix}" : ''
   String path = "%WORKSPACE%\\tools\\buildsteps\\windows\\${dir}"
   String agentLabel = upload ? "${p.label} && upload" : p.label
-  Map discarder = p.discarder ?: [daysToKeepStr: '2', artifactNumToKeepStr: '15']
   String addons = p.uwp ? '*' : '^peripheral\\.joystick$'
   String addonsHelp = p.uwp ?
       'Addons to build. eg "pvr.iptvsimple inputstream.ffmpegdirect" to build those two addons only.' :
@@ -97,8 +95,7 @@ def call(Map config) {
     options {
       skipDefaultCheckout()
       disableConcurrentBuilds()
-      buildDiscarder(logRotator(daysToKeepStr: discarder.daysToKeepStr, numToKeepStr: discarder.numToKeepStr,
-          artifactNumToKeepStr: discarder.artifactNumToKeepStr))
+      buildDiscarder(logRotator(daysToKeepStr: '7', numToKeepStr: '35', artifactNumToKeepStr: '20'))
     }
     parameters {
       choice(name: 'Configuration', choices: ['Default', 'Debug', 'Release'],

@@ -154,7 +154,7 @@ class BuildWindowsTest extends DeclarativePipelineTest {
             ['RUN_TESTS', 'boolean', true, null], ['BUILD_BINARY_ADDONS', 'boolean', true, null],
             ['ADDONS', 'string', '^peripheral\\.joystick$', true]]
         assert definitions[0].choices == ['Default', 'Debug', 'Release']
-        assert discarder == [daysToKeepStr: '2', artifactNumToKeepStr: '15']
+        assert discarder == [daysToKeepStr: '7', numToKeepStr: '35', artifactNumToKeepStr: '20']
     }
 
     @Test
@@ -272,7 +272,7 @@ mv upload/*Setup-*-x86.exe "/var/www/downloads/nightlies/windows/win32/master/"'
         assert definitions.find { it.name == 'RUN_TESTS' }.defaultValue == false
         assert definitions.find { it.name == 'UPLOAD_RESULT' }.defaultValue == false
         assert definitions.find { it.name == 'BUILD_BINARY_ADDONS' }.defaultValue == false
-        assert discarder == [numToKeepStr: '10', artifactNumToKeepStr: '15']
+        assert discarder == [daysToKeepStr: '7', numToKeepStr: '35', artifactNumToKeepStr: '20']
         assert workspaces == ['workspace/WIN-64-pipeline_Omega']
     }
 
