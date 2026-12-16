@@ -31,7 +31,7 @@ import org.jenkinsci.plugins.workflow.steps.FlowInterruptedException
  *  - retries: how often a known failure is retried, 1 by default;
  *  - bare: only the ghprb parameters and no pinned commit (PR);
  *  - noRevision: the PR as ghprbPullId instead of Revision (PR);
- *  - onlyOn, notOn: the target branches it is built for (PR).
+ *  - onlyOn, notOn: the target branches it is built for (PR); onlyOn also the revision it is built for (All).
  */
 @Field final List PLATFORMS = [
   [name: 'android-arm-docker', job: 'android-arm-docker', pr: [:], all: [:], choice: [:]],
@@ -58,7 +58,7 @@ import org.jenkinsci.plugins.workflow.steps.FlowInterruptedException
   [name: 'WIN-ARM64', job: 'WIN-ARM64-pipeline', pr: [onlyOn: 'master'], all: [:], choice: [:]],
   [name: 'WIN-UWP-64', job: 'WIN-UWP-64-pipeline', pr: [:], all: [:], choice: [:]],
   // Not in BuildMulti-PR, which had wasm disabled. The wasm port only exists on master.
-  [name: 'wasm', job: 'wasm-pipeline', pr: [onlyOn: 'master'], all: [:]],
+  [name: 'wasm', job: 'wasm-pipeline', pr: [onlyOn: 'master'], all: [onlyOn: 'master']],
   [name: 'webos-docker', job: 'webos-docker', pr: [noRevision: true, params: [qualityGateThreshold: '2']], all: [:],
    choice: [:]],
 ]
