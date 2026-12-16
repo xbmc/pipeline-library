@@ -41,6 +41,7 @@ def call() {
   pipeline {
     options {
       skipDefaultCheckout()
+      disableConcurrentBuilds()
       buildDiscarder(logRotator(numToKeepStr: '10', artifactNumToKeepStr: '15'))
     }
     parameters {

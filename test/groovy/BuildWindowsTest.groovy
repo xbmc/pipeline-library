@@ -12,8 +12,7 @@ class BuildWindowsTest extends DeclarativePipelineTest {
     List checkouts = []
     List retries = []
     List workspaces = []
-    List throttles = []
-    List categories = []
+    int oneAtATime = 0
     def common
     List environments = []
     List archived = []
@@ -48,7 +47,7 @@ class BuildWindowsTest extends DeclarativePipelineTest {
         ParametersDeclaration.metaClass.string = { Map m -> definitions << m + [type: 'string'] }
         ParametersDeclaration.metaClass.booleanParam = { Map m -> definitions << m + [type: 'boolean'] }
         AgentDeclaration.metaClass.customWorkspace = { String w -> workspaces << w }
-        helper.registerAllowedMethod('throttle', [List]) { List c -> throttles << c }
+        helper.registerAllowedMethod('disableConcurrentBuilds', [], { -> oneAtATime++ })
         helper.registerAllowedMethod('retry', [Integer, Closure]) { Integer n, Closure body ->
             retries << n
             for (int i = 1; ; i++) {
@@ -93,7 +92,6 @@ class BuildWindowsTest extends DeclarativePipelineTest {
         helper.registerAllowedMethod('sleep', [Map]) { Map m -> sleeps << "${m.time} ${m.unit}".toString() }
 
         script = loadScript('vars/buildWindows.groovy')
-        common.metaClass.addThrottleCategory = { String name, int perNode, int total -> categories << [name, perNode, total] }
     }
 
     @AfterEach
@@ -160,10 +158,9 @@ class BuildWindowsTest extends DeclarativePipelineTest {
     }
 
     @Test
-    void buildsOneAtATimeOnEachAgentAndTwoInAll() {
+    void buildsOneAtATime() {
         script.call(platform: 'win32')
-        assert categories == [['windows/win32', 1, 2]]
-        assert throttles == [['windows/win32']]
+        assert oneAtATime == 1
         assert nodes() == ['win32 && upload']
     }
 

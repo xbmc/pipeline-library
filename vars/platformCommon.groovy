@@ -3,7 +3,6 @@
  */
 
 import groovy.transform.Field
-import hudson.plugins.throttleconcurrents.ThrottleJobProperty
 
 @Field final List RELEASE_BRANCHES = ['Nexus', 'Omega', 'Piers']
 
@@ -17,15 +16,6 @@ String workspaceSuffix(String repo, String revision, String ghRepository, String
     return '_' + targetBranch
   }
   return ''
-}
-
-@NonCPS
-void addThrottleCategory(String name, int perNode, int total) {
-  ThrottleJobProperty.DescriptorImpl descriptor = ThrottleJobProperty.fetchDescriptor()
-  if (descriptor.getCategories().every { it.getCategoryName() != name }) {
-    descriptor.getCategories().add(new ThrottleJobProperty.ThrottleCategory(name, perNode, total, null))
-    descriptor.save()
-  }
 }
 
 /**

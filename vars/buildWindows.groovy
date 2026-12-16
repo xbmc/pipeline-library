@@ -87,14 +87,16 @@ def call(Map config) {
       'Addons to build. eg "pvr.iptvsimple inputstream.ffmpegdirect" to build those two addons only.' :
       'Which binary addons should be built.'
 
-  // At most one build of each job per agent and two in all, as the freestyle jobs' throttle has
-  String category = "windows/${dir}"
-  platformCommon.addThrottleCategory(category, 1, 2)
-
   pipeline {
-    agent none
+    agent {
+      node {
+        label agentLabel
+        customWorkspace workspace
+      }
+    }
     options {
       skipDefaultCheckout()
+      disableConcurrentBuilds()
       buildDiscarder(logRotator(daysToKeepStr: discarder.daysToKeepStr, numToKeepStr: discarder.numToKeepStr,
           artifactNumToKeepStr: discarder.artifactNumToKeepStr))
     }
@@ -113,45 +115,31 @@ def call(Map config) {
       string(name: 'ADDONS', defaultValue: addons, trim: true, description: addonsHelp)
     }
     stages {
-      // The throttle is an option of a stage so that it is taken before the stage's agent is
-      stage('Windows') {
-        options {
-          throttle([category])
-        }
-        agent {
-          node {
-            label agentLabel
-            customWorkspace workspace
+      stage('Checkout') {
+        steps {
+          script {
+            platformCommon.checkoutRevision(repo, revision, pullId)
           }
         }
-        stages {
-          stage('Checkout') {
-            steps {
-              script {
-                platformCommon.checkoutRevision(repo, revision, pullId)
-              }
-            }
-          }
-          stage('Build') {
-            steps {
-              script {
-                String tmp = "${env.WORKSPACE}/project/BuildDependencies/scripts/tmp"
-                withEnv(['MAXTHREADS=24', "TEMP=${tmp}", "TMP=${tmp}", "TMPDIR=${tmp}", "_MSPDBSRV_ENDPOINT_=${env.BUILD_TAG}",
-                         'USE_LESSMSI=YES']) {
-                  for (String step : buildSteps(p, fileExists("tools/buildsteps/windows/${dir}/make-depends.bat"))) {
-                    bat step.replace('@DIR@', path)
-                  }
-                }
+      }
+      stage('Build') {
+        steps {
+          script {
+            String tmp = "${env.WORKSPACE}/project/BuildDependencies/scripts/tmp"
+            withEnv(['MAXTHREADS=24', "TEMP=${tmp}", "TMP=${tmp}", "TMPDIR=${tmp}", "_MSPDBSRV_ENDPOINT_=${env.BUILD_TAG}",
+                     'USE_LESSMSI=YES']) {
+              for (String step : buildSteps(p, fileExists("tools/buildsteps/windows/${dir}/make-depends.bat"))) {
+                bat step.replace('@DIR@', path)
               }
             }
           }
         }
-        post {
-          always {
-            script {
-              publishResults(p, revision, upload)
-            }
-          }
+      }
+    }
+    post {
+      always {
+        script {
+          publishResults(p, revision, upload)
         }
       }
     }

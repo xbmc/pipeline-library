@@ -10,6 +10,7 @@ class BuildFreeBSDTest extends DeclarativePipelineTest {
     def common
     Map params = [:]
     List scripts = []
+    int oneAtATime = 0
     List checkouts = []
     List workspaces = []
     List junit = []
@@ -34,6 +35,7 @@ class BuildFreeBSDTest extends DeclarativePipelineTest {
         AgentDeclaration.metaClass.customWorkspace = { String w -> workspaces << w }
 
         helper.registerAllowedMethod('buildDiscarder', [Object], null)
+        helper.registerAllowedMethod('disableConcurrentBuilds', [], { -> oneAtATime++ })
         helper.registerAllowedMethod('logRotator', [Map]) { Map m -> discarder = m }
         helper.registerAllowedMethod('retry', [Integer, Closure]) { Integer n, Closure body -> body() }
         helper.registerAllowedMethod('checkout', [Map]) { Map m -> checkouts << m; [GIT_COMMIT: '0123456789abcdef'] }
@@ -119,6 +121,12 @@ class BuildFreeBSDTest extends DeclarativePipelineTest {
         script.publishResults()
         assert junit.size() == 1
         assert issues.isEmpty()
+    }
+
+    @Test
+    void buildsOneAtATime() {
+        script.call()
+        assert oneAtATime == 1
     }
 
     @Test

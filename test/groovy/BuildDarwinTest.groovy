@@ -11,8 +11,7 @@ class BuildDarwinTest extends DeclarativePipelineTest {
     List scripts = []
     List checkouts = []
     List workspaces = []
-    List throttles = []
-    List categories = []
+    int oneAtATime = 0
     def common
     List credentials = []
     List environments = []
@@ -46,7 +45,7 @@ class BuildDarwinTest extends DeclarativePipelineTest {
         ParametersDeclaration.metaClass.string = { Map m -> definitions << m + [type: 'string'] }
         ParametersDeclaration.metaClass.booleanParam = { Map m -> definitions << m + [type: 'boolean'] }
         AgentDeclaration.metaClass.customWorkspace = { String w -> workspaces << w }
-        helper.registerAllowedMethod('throttle', [List]) { List c -> throttles << c }
+        helper.registerAllowedMethod('disableConcurrentBuilds', [], { -> oneAtATime++ })
         helper.registerAllowedMethod('ansiColor', [String], null)
         helper.registerAllowedMethod('retry', [Integer, Closure]) { Integer n, Closure body ->
             for (int i = 1; ; i++) {
@@ -90,7 +89,6 @@ class BuildDarwinTest extends DeclarativePipelineTest {
         helper.registerAllowedMethod('sleep', [Map]) { Map m -> sleeps << "${m.time} ${m.unit}".toString() }
 
         script = loadScript('vars/buildDarwin.groovy')
-        common.metaClass.addThrottleCategory = { String name, int perNode, int total -> categories << [name, perNode, total] }
     }
 
     @AfterEach
@@ -169,10 +167,9 @@ class BuildDarwinTest extends DeclarativePipelineTest {
     }
 
     @Test
-    void buildsOneAtATimeOnEachAgent() {
+    void buildsOneAtATime() {
         script.call(platform: 'osx64')
-        assert categories == [['darwin/osx64', 1, 0]]
-        assert throttles == [['darwin/osx64']]
+        assert oneAtATime == 1
     }
 
     @Test

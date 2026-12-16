@@ -150,14 +150,16 @@ def call(Map config) {
   String addons = p.mac ? '^peripheral\\.joystick$' : 'all'
   List xcodes = p.mac ? MAC_XCODES : EMBEDDED_XCODES
 
-  // One build of each job per agent, as the freestyle jobs' throttle has
-  String category = "darwin/${dir}"
-  platformCommon.addThrottleCategory(category, 1, 0)
-
   pipeline {
-    agent none
+    agent {
+      node {
+        label p.label
+        customWorkspace workspace
+      }
+    }
     options {
       skipDefaultCheckout()
+      disableConcurrentBuilds()
       buildDiscarder(logRotator(daysToKeepStr: '2', artifactNumToKeepStr: '50'))
       ansiColor('xterm')
     }
@@ -179,57 +181,43 @@ def call(Map config) {
           description: 'Whether to use a specific xcode for building. Default comes from defaultenv (source tree).')
     }
     stages {
-      // The throttle is an option of a stage so that it is taken before the stage's agent is
-      stage('macOS') {
-        options {
-          throttle([category])
-        }
-        agent {
-          node {
-            label p.label
-            customWorkspace workspace
+      stage('Checkout') {
+        steps {
+          script {
+            Map scm = platformCommon.checkoutRevision(repo, revision, pullId)
+            env.GIT_COMMIT = scm.GIT_COMMIT
           }
         }
-        stages {
-          stage('Checkout') {
-            steps {
-              script {
-                Map scm = platformCommon.checkoutRevision(repo, revision, pullId)
-                env.GIT_COMMIT = scm.GIT_COMMIT
-              }
-            }
-          }
-          stage('Build') {
-            steps {
-              script {
-                if (p.mac) {
-                  withCredentials([
-                    certificate(credentialsId: 'macos-dev-cert', keystoreVariable: 'DEV_CERT_PATH',
-                        passwordVariable: 'DEV_CERT_PASSWORD'),
-                    usernamePassword(credentialsId: 'macOS-keychain-codesigning', usernameVariable: 'KEYCHAIN_CODESIGN_NAME',
-                        passwordVariable: 'KEYCHAIN_CODESIGN_PASSWORD'),
-                    file(credentialsId: 'macos-notarytool-key', variable: 'NOTARYTOOL_PRIVATE_KEY'),
-                  ]) {
-                    // The package step keeps a dmg that failed to package only if it isn't uploaded
-                    withEnv(["UPLOAD_RESULT=${upload}"]) {
-                      for (String step : STEPS) {
-                        sh step.replace('@DIR@', dir).replace('@ARCH@', p.arch)
-                      }
-                    }
+      }
+      stage('Build') {
+        steps {
+          script {
+            if (p.mac) {
+              withCredentials([
+                certificate(credentialsId: 'macos-dev-cert', keystoreVariable: 'DEV_CERT_PATH',
+                    passwordVariable: 'DEV_CERT_PASSWORD'),
+                usernamePassword(credentialsId: 'macOS-keychain-codesigning', usernameVariable: 'KEYCHAIN_CODESIGN_NAME',
+                    passwordVariable: 'KEYCHAIN_CODESIGN_PASSWORD'),
+                file(credentialsId: 'macos-notarytool-key', variable: 'NOTARYTOOL_PRIVATE_KEY'),
+              ]) {
+                // The package step keeps a dmg that failed to package only if it isn't uploaded
+                withEnv(["UPLOAD_RESULT=${upload}"]) {
+                  for (String step : STEPS) {
+                    sh step.replace('@DIR@', dir).replace('@ARCH@', p.arch)
                   }
-                } else {
-                  sh p.step
                 }
               }
+            } else {
+              sh p.step
             }
           }
         }
-        post {
-          always {
-            script {
-              publishResults(p, revision, upload)
-            }
-          }
+      }
+    }
+    post {
+      always {
+        script {
+          publishResults(p, revision, upload)
         }
       }
     }
