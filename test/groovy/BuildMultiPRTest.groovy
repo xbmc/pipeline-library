@@ -59,7 +59,7 @@ class BuildMultiPRTest extends BasePipelineTest {
         script.metaClass.publishStatus = { b, String sha, String state, String text, String url ->
             statuses << [sha, state, text]
         }
-        jobs.metaClass.schedule = { String job, Map params, String pin, upstream ->
+        jobs.metaClass.schedule = { String job, Map params, String pin, upstream, String pinRepo ->
             long id = scheduled.size() + 1
             scheduled << [job: job, params: params, pin: pin]
             items[id] = job
@@ -154,7 +154,7 @@ class BuildMultiPRTest extends BasePipelineTest {
     @Test
     void startsBuildMultiPRsPlatformsOnMaster() {
         script.call()
-        List names = MASTER_PLATFORMS.collect { name -> script.PLATFORMS.find { it.name == name }.job }
+        List names = MASTER_PLATFORMS.collect { name -> jobs.PLATFORMS.find { it.name == name }.job }
         assert scheduledJobs() == names
     }
 

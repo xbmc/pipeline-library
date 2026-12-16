@@ -22,17 +22,70 @@ import org.jenkinsci.plugins.workflow.steps.FlowInterruptedException
 
 @Field final String RETRY_RULES = '/var/jenkins_home/rules/failures.txt'
 
+/*
+ * One row per platform job, in the BuildMulti jobs' order. `name` is the MultiJob alias, and `job`
+ * the job it starts; `params` go to the job in every BuildMulti job. `pr`, `all` and `choice` hold
+ * what BuildMulti-PR, BuildMulti-All and BuildMulti-Choice do differently; a row without one isn't
+ * built by that job.
+ *  - params: added to the row's;
+ *  - retries: how often a known failure is retried, 1 by default;
+ *  - bare: only the ghprb parameters and no pinned commit (PR);
+ *  - noRevision: the PR as ghprbPullId instead of Revision (PR);
+ *  - onlyOn, notOn: the target branches it is built for (PR).
+ */
+@Field final List PLATFORMS = [
+  [name: 'android-arm-docker', job: 'android-arm-docker', pr: [:], all: [:], choice: [:]],
+  [name: 'android-arm64-docker', job: 'android-arm64-docker', pr: [:], all: [:], choice: [:]],
+  [name: 'android-x86-docker', job: 'android-x86-docker', pr: [bare: true], all: [:], choice: [:]],
+  // FreeBSD builds aren't uploaded, like the Linux ones. Its add-ons are left off in Choice until it
+  // is known whether they build.
+  [name: 'FreeBSD', job: 'FreeBSD-pipeline', params: [UPLOAD_RESULT: 'false'], all: [:],
+   choice: [params: [BUILD_BINARY_ADDONS: 'false']]],
+  [name: 'LINUX-64-GL-docker', job: 'linux-x86_64-gl-pipeline', params: [BUILD_BINARY_ADDONS: 'false'],
+   pr: [params: [RUN_TESTS: 'true']], all: [:], choice: [:]],
+  [name: 'LINUX-64-GLES-docker', job: 'linux-x86_64-gles-pipeline', params: [BUILD_BINARY_ADDONS: 'false'],
+   pr: [params: [RUN_TESTS: 'true']], all: [:], choice: [:]],
+  [name: 'LINUX-arm-GLES', job: 'linux-arm-gles-pipeline', params: [BUILD_BINARY_ADDONS: 'false'],
+   pr: [:], all: [:], choice: [:]],
+  [name: 'LINUX-aarch64-GLES-docker', job: 'linux-arm64-gles-pipeline', params: [BUILD_BINARY_ADDONS: 'false'],
+   pr: [:], all: [:], choice: [:]],
+  [name: 'IOS-ARM64', job: 'IOS-ARM64-pipeline', pr: [retries: 2], all: [:], choice: [:]],
+  [name: 'TVOS', job: 'TVOS-pipeline', pr: [retries: 2], all: [:], choice: [:]],
+  [name: 'OSX-64', job: 'OSX-64-pipeline', pr: [retries: 2], all: [:], choice: [:]],
+  [name: 'OSX-ARM64', job: 'OSX-ARM64-pipeline', pr: [retries: 2], all: [:], choice: [:]],
+  [name: 'WIN-32', job: 'WIN-32-pipeline', pr: [notOn: 'master'], all: [:], choice: [:]],
+  [name: 'WIN-64', job: 'WIN-64-pipeline', pr: [:], all: [:], choice: [:]],
+  [name: 'WIN-ARM64', job: 'WIN-ARM64-pipeline', pr: [onlyOn: 'master'], all: [:], choice: [:]],
+  [name: 'WIN-UWP-64', job: 'WIN-UWP-64-pipeline', pr: [:], all: [:], choice: [:]],
+  // Not in BuildMulti-PR, which had wasm disabled. The wasm port only exists on master.
+  [name: 'wasm', job: 'wasm-pipeline', pr: [onlyOn: 'master'], all: [:]],
+  [name: 'webos-docker', job: 'webos-docker', pr: [noRevision: true, params: [qualityGateThreshold: '2']], all: [:],
+   choice: [:]],
+]
+
+/** The rows a BuildMulti job builds, each with its own settings for that job merged in. */
+@NonCPS
+List forMode(String mode) {
+  return PLATFORMS.findAll { it[mode] != null }.collect { row ->
+    Map settings = row[mode]
+    Map p = [name: row.name, job: row.job]
+    p.putAll(settings.findAll { k, v -> k != 'params' })
+    p.params = (row.params ?: [:]) + (settings.params ?: [:])
+    return p
+  }
+}
+
 /**
  * Starts a platform job with the parameters and pinned commit, waits for it, and retries it as
  * MultiJob does on a known failure. Returns its result.
  */
-String run(Map p, Map params, String pin, int retries) {
+Map run(Map p, Map params, String pin, int retries, String pinRepo = 'xbmc/xbmc') {
   Long itemId = null
   String runId = null
   int attempt = 0
   try {
     while (true) {
-      itemId = schedule(p.job, params, pin, currentBuild.rawBuild)
+      itemId = schedule(p.job, params, pin, currentBuild.rawBuild, pinRepo)
       runId = null
       Map s = [:]
       waitUntil(initialRecurrencePeriod: 5000, quiet: true) {
@@ -41,7 +94,7 @@ String run(Map p, Map params, String pin, int retries) {
       }
       if (s.state != 'STARTED') {
         echo "${p.name}: removed from the queue"
-        return 'ABORTED'
+        return [result: 'ABORTED', runId: null]
       }
       runId = s.id
       echo "${p.name}: started ${s.name} ${s.url}"
@@ -58,7 +111,7 @@ String run(Map p, Map params, String pin, int retries) {
         }
         echo "${p.name}: known failure, no retries left"
       }
-      return s.result
+      return [result: s.result, runId: runId]
     }
   } catch (FlowInterruptedException e) {
     stop(itemId, runId)
@@ -80,7 +133,7 @@ String combined(Collection results) {
 
 /** Queues a platform build as MultiJob does: declared defaults, safe overrides, pinned commit. */
 @NonCPS
-Long schedule(String jobName, Map params, String pin, Run upstream) {
+Long schedule(String jobName, Map params, String pin, Run upstream, String pinRepo) {
   Job job = Jenkins.get().getItemByFullName(jobName, Job)
   if (job == null) {
     throw new IllegalStateException("job ${jobName} not found")
@@ -100,8 +153,8 @@ Long schedule(String jobName, Map params, String pin, Run upstream) {
     new CauseAction(new Cause.UpstreamCause(upstream)),
   ]
   if (pin) {
-    // Only for xbmc/xbmc: the git plugin would also apply it to the pipeline library's checkout
-    actions.add(new RevisionParameterAction(pin, new URIish('https://github.com/xbmc/xbmc.git')))
+    // Only for the repo built: the git plugin would also apply it to the pipeline library's checkout
+    actions.add(new RevisionParameterAction(pin, new URIish("https://github.com/${pinRepo}.git".toString())))
   }
   def result = Queue.getInstance().schedule2((Queue.Task) job, 0, actions)
   if (result.item == null) {

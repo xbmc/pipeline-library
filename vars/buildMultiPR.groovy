@@ -34,31 +34,9 @@ import org.kohsuke.github.GitHub
     '.*/\\.gitignore', 'addons/.*', 'docs/.*', 'README\\.md', '.*/README\\.md', 'system/.*\\.xml',
     'system/shaders/.*', 'xbmc/*\\.dox']
 
-// BuildMulti-PR's enabled phase jobs, in its order. Its conditions on Leia, Nexus and Omega always
-// hold, as PRs to those branches are skipped.
+// What BuildMulti-PR passes to every platform job. Its platform conditions on Leia, Nexus and Omega
+// always hold, as PRs to those branches are skipped.
 @Field final Map PR_PARAMS = [GITHUB_REPO: 'xbmc', UPLOAD_RESULT: 'false', BUILD_BINARY_ADDONS: 'false']
-@Field final List PLATFORMS = [
-  [name: 'android-arm-docker', job: 'android-arm-docker'],
-  [name: 'android-arm64-docker', job: 'android-arm64-docker'],
-  // Gets only BuildMulti-PR's own parameters and no pinned commit
-  [name: 'android-x86-docker', job: 'android-x86-docker', bare: true],
-  [name: 'LINUX-64-GL-docker', job: 'linux-x86_64-gl-pipeline', params: [RUN_TESTS: 'true']],
-  [name: 'LINUX-64-GLES-docker', job: 'linux-x86_64-gles-pipeline', params: [RUN_TESTS: 'true']],
-  [name: 'LINUX-arm-GLES', job: 'linux-arm-gles-pipeline'],
-  [name: 'LINUX-aarch64-GLES-docker', job: 'linux-arm64-gles-pipeline'],
-  [name: 'IOS-ARM64', job: 'IOS-ARM64-pipeline', retries: 2],
-  [name: 'TVOS', job: 'TVOS-pipeline', retries: 2],
-  [name: 'OSX-64', job: 'OSX-64-pipeline', retries: 2],
-  [name: 'OSX-ARM64', job: 'OSX-ARM64-pipeline', retries: 2],
-  [name: 'WIN-32', job: 'WIN-32-pipeline', notOn: 'master'],
-  [name: 'WIN-64', job: 'WIN-64-pipeline'],
-  [name: 'WIN-ARM64', job: 'WIN-ARM64-pipeline', onlyOn: 'master'],
-  [name: 'WIN-UWP-64', job: 'WIN-UWP-64-pipeline'],
-  // Not in BuildMulti-PR, which had wasm disabled
-  [name: 'wasm', job: 'wasm-pipeline', onlyOn: 'master'],
-  // Gets the PR as ghprbPullId instead of Revision
-  [name: 'webos-docker', job: 'webos-docker', noRevision: true, params: [qualityGateThreshold: '2']],
-]
 
 def call(Map config = [:]) {
   properties([
@@ -176,7 +154,7 @@ done
 
 /** Starts a platform job, waits for it, and retries it as MultiJob does on a known failure. */
 String runPlatform(Map p, Map ghprb, String mergeSha, int prId) {
-  return platformJobs.run(p, jobParams(p, ghprb, prId), p.bare ? null : mergeSha, (p.retries ?: 1) as int)
+  return platformJobs.run(p, jobParams(p, ghprb, prId), p.bare ? null : mergeSha, (p.retries ?: 1) as int).result
 }
 
 void setStatus(String sha, String state, String description) {
@@ -206,7 +184,7 @@ void notifySlack(String result, String title) {
 
 @NonCPS
 List platformsFor(String base) {
-  return PLATFORMS.findAll { p -> (!p.onlyOn || p.onlyOn == base) && (!p.notOn || p.notOn != base) }
+  return platformJobs.forMode('pr').findAll { p -> (!p.onlyOn || p.onlyOn == base) && (!p.notOn || p.notOn != base) }
 }
 
 /** The ghprb parameters BuildMulti-PR has and MultiJob passes on to every platform job. */
