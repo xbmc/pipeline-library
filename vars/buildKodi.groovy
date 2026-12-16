@@ -100,7 +100,8 @@ def call(Map buildParams = [:]) {
     env.BUILD_CAUSE = env.BUILD_CAUSE ?: 'manual'
     env.UPSTREAM_BUILD_CAUSE = env.UPSTREAM_BUILD_CAUSE ?: 'none'
     env.ADDONS = buildParams.containsKey('addons') ? buildParams.addons : params.ADDONS
-    env.BUILD_BINARY_ADDONS = params.BUILD_BINARY_ADDONS
+    // Binary add-ons aren't loaded by the wasm build
+    env.BUILD_BINARY_ADDONS = platform =~ /Wasm/ ? 'false' : params.BUILD_BINARY_ADDONS
     env.RUN_TESTS = buildParams.containsKey('RUN_TESTS') ? buildParams.RUN_TESTS : params.RUN_TESTS
     def qualityGateThreshold = buildParams.containsKey('qualityGateThreshold') ? buildParams.qualityGateThreshold : 1
 
@@ -327,7 +328,7 @@ def call(Map buildParams = [:]) {
             }
 
             stage('Build binary addons') {
-                when { equals expected: true, actual: params.BUILD_BINARY_ADDONS }
+                when { equals expected: 'true', actual: env.BUILD_BINARY_ADDONS }
                 steps {
                     script {
                         env.FAILED_BUILD_FILENAME = '.last_failed_revision'
