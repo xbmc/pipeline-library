@@ -13,6 +13,7 @@ class BuildMultiPRTest extends BasePipelineTest {
         'TVOS', 'OSX-64', 'OSX-ARM64', 'WIN-64', 'WIN-ARM64', 'WIN-UWP-64', 'wasm', 'webos-docker']
 
     def script
+    def jobs
     Map pr
     List files = ['xbmc/Application.cpp']
     Map preCheckResult = [result: null, log: []]
@@ -43,6 +44,8 @@ class BuildMultiPRTest extends BasePipelineTest {
         helper.registerAllowedMethod('waitUntil', [Map, Closure]) { Map m, Closure c -> while (!c()) {} }
         helper.registerAllowedMethod('slackSend', [Map]) { Map m -> slack << m }
 
+        jobs = loadScript('vars/platformJobs.groovy')
+        binding.setVariable('platformJobs', jobs)
         script = loadScript('vars/buildMultiPR.groovy')
         pr = [head: 'headsha', author: 'Lukas Rusak', authorEmail: 'lukas@example.com', title: 'Fix the thing',
               body: '', base: 'master', source: 'fix-thing', login: 'lrusak',
@@ -56,20 +59,20 @@ class BuildMultiPRTest extends BasePipelineTest {
         script.metaClass.publishStatus = { b, String sha, String state, String text, String url ->
             statuses << [sha, state, text]
         }
-        script.metaClass.schedule = { String job, Map params, String pin, upstream ->
+        jobs.metaClass.schedule = { String job, Map params, String pin, upstream, String pinRepo ->
             long id = scheduled.size() + 1
             scheduled << [job: job, params: params, pin: pin]
             items[id] = job
             return id
         }
-        script.metaClass.queueState = { Long id -> [state: 'STARTED', id: "${items[id]}#${id}".toString(), name: items[id]] }
-        script.metaClass.runState = { String runId ->
+        jobs.metaClass.queueState = { Long id -> [state: 'STARTED', id: "${items[id]}#${id}".toString(), name: items[id]] }
+        jobs.metaClass.runState = { String runId ->
             String job = runId.split('#')[0]
             List queue = results[job] ?: []
             [building: false, result: queue ? queue.remove(0) : 'SUCCESS', name: job]
         }
-        script.metaClass.isKnownFailure = { String runId -> knownFailure }
-        script.metaClass.stop = { Long itemId, String runId -> stopped << runId }
+        jobs.metaClass.isKnownFailure = { String runId -> knownFailure }
+        jobs.metaClass.stop = { Long itemId, String runId -> stopped << runId }
         script.metaClass.reviewComments = { b, int id -> reviews++; [] }
     }
 
@@ -151,7 +154,7 @@ class BuildMultiPRTest extends BasePipelineTest {
     @Test
     void startsBuildMultiPRsPlatformsOnMaster() {
         script.call()
-        List names = MASTER_PLATFORMS.collect { name -> script.PLATFORMS.find { it.name == name }.job }
+        List names = MASTER_PLATFORMS.collect { name -> jobs.PLATFORMS.find { it.name == name }.job }
         assert scheduledJobs() == names
     }
 
@@ -331,7 +334,7 @@ class BuildMultiPRTest extends BasePipelineTest {
 
     @Test
     void stopsTheRunningJobWhenAborted() {
-        script.metaClass.runState = { String runId ->
+        jobs.metaClass.runState = { String runId ->
             if (runId.startsWith('WIN-64-pipeline#')) {
                 throw new FlowInterruptedException(Result.ABORTED)
             }
