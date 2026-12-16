@@ -70,8 +70,8 @@ class BuildFreeBSDTest extends DeclarativePipelineTest {
     void declaresTheFreestyleJobsParameters() {
         script.call()
         assert definitions.collect { [it.name, it.type, it.defaultValue] } == [
-            ['Configuration', 'choice', null], ['Revision', 'string', 'master'], ['UPLOAD_RESULT', 'boolean', false],
-            ['GITHUB_REPO', 'string', 'xbmc'], ['RUN_TESTS', 'boolean', true], ['BUILD_BINARY_ADDONS', 'boolean', false],
+            ['Configuration', 'choice', null], ['Revision', 'string', 'master'], ['GITHUB_REPO', 'string', 'xbmc'],
+            ['UPLOAD_RESULT', 'boolean', false], ['RUN_TESTS', 'boolean', true], ['BUILD_BINARY_ADDONS', 'boolean', false],
             ['ADDONS', 'string', 'all']]
         assert discarder == [numToKeepStr: '10', artifactNumToKeepStr: '15']
     }

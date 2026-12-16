@@ -49,10 +49,10 @@ def call() {
       choice(name: 'Configuration', choices: ['Default', 'Debug', 'Release'],
           description: 'Default is decided by the in tree build scripts (see tools/buildsteps/defaultenv).')
       string(name: 'Revision', defaultValue: 'master', trim: true, description: 'Revision (Branch/Tag/Commit)')
-      booleanParam(name: 'UPLOAD_RESULT', defaultValue: false,
-          description: "Whether the resulting builds should be uploaded to test-builds / Note: doesn't do anything yet")
       string(name: 'GITHUB_REPO', defaultValue: 'xbmc',
           description: 'The repository/fork to build from. (e.g. the name of the github user).')
+      booleanParam(name: 'UPLOAD_RESULT', defaultValue: false,
+          description: "Whether the resulting builds should be uploaded to test-builds / Note: doesn't do anything yet")
       booleanParam(name: 'RUN_TESTS', defaultValue: true,
           description: 'Turn this on if you want to build and run the xbmc unit tests based on gtest.')
       booleanParam(name: 'BUILD_BINARY_ADDONS', defaultValue: false,
