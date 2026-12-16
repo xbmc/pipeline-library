@@ -14,6 +14,7 @@ class BuildWindowsTest extends DeclarativePipelineTest {
     List workspaces = []
     List throttles = []
     List categories = []
+    def common
     List environments = []
     List archived = []
     List xunit = []
@@ -31,6 +32,8 @@ class BuildWindowsTest extends DeclarativePipelineTest {
     @BeforeEach
     void setUp() {
         super.setUp()
+        common = loadScript('vars/platformCommon.groovy')
+        binding.setVariable('platformCommon', common)
         binding.getVariable('env').putAll([JOB_BASE_NAME: 'WIN-64-pipeline', BUILD_NUMBER: '7', WORKSPACE: 'C:/ws',
             BUILD_TAG: 'jenkins-WIN-64-pipeline-7'])
         binding.getVariable('currentBuild').currentResult = 'SUCCESS'
@@ -90,7 +93,7 @@ class BuildWindowsTest extends DeclarativePipelineTest {
         helper.registerAllowedMethod('sleep', [Map]) { Map m -> sleeps << "${m.time} ${m.unit}".toString() }
 
         script = loadScript('vars/buildWindows.groovy')
-        script.metaClass.addThrottleCategory = { String name, int perNode, int total -> categories << [name, perNode, total] }
+        common.metaClass.addThrottleCategory = { String name, int perNode, int total -> categories << [name, perNode, total] }
     }
 
     @AfterEach

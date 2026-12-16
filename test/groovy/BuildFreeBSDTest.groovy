@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test
 
 class BuildFreeBSDTest extends DeclarativePipelineTest {
     def script
+    def common
     Map params = [:]
     List scripts = []
     List checkouts = []
@@ -21,6 +22,8 @@ class BuildFreeBSDTest extends DeclarativePipelineTest {
     @BeforeEach
     void setUp() {
         super.setUp()
+        common = loadScript('vars/platformCommon.groovy')
+        binding.setVariable('platformCommon', common)
         binding.getVariable('env').putAll([JOB_BASE_NAME: 'FreeBSD-pipeline', BUILD_NUMBER: '7', WORKSPACE: '/ws'])
         binding.setVariable('params', params)
 
@@ -94,9 +97,9 @@ class BuildFreeBSDTest extends DeclarativePipelineTest {
         params.putAll([GITHUB_REPO: 'xbmc', Revision: 'Omega'])
         script.call()
         assert workspaces == ['workspace/FreeBSD-pipeline_Omega']
-        assert script.workspaceSuffix('lrusak', 'Omega', null, null) == ''
-        assert script.workspaceSuffix('xbmc', 'PR1', 'xbmc/xbmc', 'Piers') == '_Piers'
-        assert script.workspaceSuffix('xbmc', 'PR1', 'xbmc/xbmc', 'master') == ''
+        assert common.workspaceSuffix('lrusak', 'Omega', null, null) == ''
+        assert common.workspaceSuffix('xbmc', 'PR1', 'xbmc/xbmc', 'Piers') == '_Piers'
+        assert common.workspaceSuffix('xbmc', 'PR1', 'xbmc/xbmc', 'master') == ''
     }
 
     @Test

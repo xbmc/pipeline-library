@@ -13,6 +13,7 @@ class BuildDarwinTest extends DeclarativePipelineTest {
     List workspaces = []
     List throttles = []
     List categories = []
+    def common
     List credentials = []
     List environments = []
     List archived = []
@@ -30,6 +31,8 @@ class BuildDarwinTest extends DeclarativePipelineTest {
     @BeforeEach
     void setUp() {
         super.setUp()
+        common = loadScript('vars/platformCommon.groovy')
+        binding.setVariable('platformCommon', common)
         binding.getVariable('env').putAll([JOB_BASE_NAME: 'OSX-64-pipeline', BUILD_NUMBER: '7', WORKSPACE: '/ws'])
         helper.registerAllowedMethod('excludeCategory', [String]) { String c -> "exclude:${c}".toString() }
         binding.setVariable('params', params)
@@ -87,7 +90,7 @@ class BuildDarwinTest extends DeclarativePipelineTest {
         helper.registerAllowedMethod('sleep', [Map]) { Map m -> sleeps << "${m.time} ${m.unit}".toString() }
 
         script = loadScript('vars/buildDarwin.groovy')
-        script.metaClass.addThrottleCategory = { String name -> categories << name }
+        common.metaClass.addThrottleCategory = { String name, int perNode, int total -> categories << [name, perNode, total] }
     }
 
     @AfterEach
@@ -168,7 +171,7 @@ class BuildDarwinTest extends DeclarativePipelineTest {
     @Test
     void buildsOneAtATimeOnEachAgent() {
         script.call(platform: 'osx64')
-        assert categories == ['darwin/osx64']
+        assert categories == [['darwin/osx64', 1, 0]]
         assert throttles == [['darwin/osx64']]
     }
 
@@ -196,7 +199,7 @@ class BuildDarwinTest extends DeclarativePipelineTest {
         assert !checkouts[0].userRemoteConfigs[0].refspec.contains('refs/pull')
         assert workspaces == ['workspace/OSX-64-pipeline_Piers']
         assert checkouts[0].extensions[0].reference == '/ws/../kodi'
-        assert script.workspaceSuffix('lrusak', 'Piers', null, null) == ''
+        assert common.workspaceSuffix('lrusak', 'Piers', null, null) == ''
     }
 
     @Test

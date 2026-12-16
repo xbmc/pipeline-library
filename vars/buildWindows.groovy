@@ -8,7 +8,6 @@
  */
 
 import groovy.transform.Field
-import hudson.plugins.throttleconcurrents.ThrottleJobProperty
 
 /*
  * `upload` and `binaryAddons` are UPLOAD_RESULT's and BUILD_BINARY_ADDONS's defaults. `gatedDepends`
@@ -40,7 +39,6 @@ import hudson.plugins.throttleconcurrents.ThrottleJobProperty
 ]
 
 // The freestyle jobs' batch steps, with @DIR@ for %WORKSPACE%\tools\buildsteps\windows\<platform>
-@Field final List RELEASE_BRANCHES = ['Nexus', 'Omega', 'Piers']
 
 @Field final String PREPARE = 'echo "TEMP: %TEMP%"\n@DIR@\\prepare-env.bat'
 @Field final String MAKE_DEPENDS = '@DIR@\\make-depends.bat'
@@ -78,7 +76,7 @@ def call(Map config) {
   // A job that hasn't declared its parameters yet gets them as strings
   boolean upload = params.UPLOAD_RESULT == null ? p.upload : params.UPLOAD_RESULT.toString() == 'true'
   String pullId = env.ghprbPullId && env.ghprbPullId != 'null' ? env.ghprbPullId : null
-  String suffix = workspaceSuffix(repo, revision, env.ghprbGhRepository, env.ghprbTargetBranch)
+  String suffix = platformCommon.workspaceSuffix(repo, revision, env.ghprbGhRepository, env.ghprbTargetBranch)
   // The node's default workspace is workspace/<job>; asking for it again gives <job>@2
   String workspace = suffix ? "workspace/${env.JOB_BASE_NAME}${suffix}" : ''
   String path = "%WORKSPACE%\\tools\\buildsteps\\windows\\${dir}"
@@ -91,7 +89,7 @@ def call(Map config) {
 
   // At most one build of each job per agent and two in all, as the freestyle jobs' throttle has
   String category = "windows/${dir}"
-  addThrottleCategory(category, 1, 2)
+  platformCommon.addThrottleCategory(category, 1, 2)
 
   pipeline {
     agent none
@@ -130,9 +128,7 @@ def call(Map config) {
           stage('Checkout') {
             steps {
               script {
-                // The freestyle jobs' SCM checkout retry count of 4: five attempts
-                Map scm = retry(5) { checkoutRevision(repo, revision, pullId) }
-                currentBuild.displayName = "${repo}-${revision}-${scm.GIT_COMMIT.take(7)}-#${env.BUILD_NUMBER}"
+                platformCommon.checkoutRevision(repo, revision, pullId)
               }
             }
           }
@@ -205,22 +201,6 @@ List buildSteps(Map p, boolean makeDepends) {
   return list
 }
 
-Map checkoutRevision(String repo, String revision, String pullId) {
-  String refspec = "+refs/heads/*:refs/remotes/origin/* +refs/heads/*:refs/remotes/${repo}/*"
-  if (pullId) {
-    refspec += " +refs/pull/${pullId}/*:refs/remotes/origin/pr/${pullId}/* +refs/pull/${pullId}/*:refs/remotes/${repo}/pr/${pullId}/*"
-  }
-  return checkout([$class: 'GitSCM',
-    branches: [[name: revision]],
-    browser: [$class: 'GithubWeb', repoUrl: "https://github.com/${repo}/xbmc/"],
-    userRemoteConfigs: [[url: "https://github.com/${repo}/xbmc.git", credentialsId: 'github-app-xbmc', refspec: refspec]],
-    extensions: [
-      [$class: 'CloneOption', shallow: false, noTags: false, reference: "${env.WORKSPACE}/../kodi", timeout: 60, depth: 0, honorRefspec: true],
-      [$class: 'CheckoutOption', timeout: 20],
-      [$class: 'PruneStaleBranch'],
-    ]])
-}
-
 /** Uploads the build to the nightlies on a timer build, otherwise to the test builds. */
 void uploadPackages(Map p, String revision) {
   boolean nightly = env.BUILD_CAUSE == 'TIMERTRIGGER' || env.UPSTREAM_BUILD_CAUSE == 'TIMERTRIGGER'
@@ -255,25 +235,4 @@ String moveCommand(Map t, String folder, String revision, boolean nightly) {
   return """if [ -f "${target}" ]; then rm -f "${target}"; fi
 mkdir -p "${target}"
 mv upload/${t.nightly} "${target}/\"${t.nightlyOk ? ' || /bin/true' : ''}""".toString()
-}
-
-/** A workspace of its own for each release branch of xbmc's own repository, or a PR to one. */
-@NonCPS
-String workspaceSuffix(String repo, String revision, String ghRepository, String targetBranch) {
-  if (repo == 'xbmc' && revision in RELEASE_BRANCHES) {
-    return '_' + revision
-  }
-  if (ghRepository == 'xbmc/xbmc' && targetBranch in RELEASE_BRANCHES) {
-    return '_' + targetBranch
-  }
-  return ''
-}
-
-@NonCPS
-void addThrottleCategory(String name, int perNode, int total) {
-  ThrottleJobProperty.DescriptorImpl descriptor = ThrottleJobProperty.fetchDescriptor()
-  if (descriptor.getCategories().every { it.getCategoryName() != name }) {
-    descriptor.getCategories().add(new ThrottleJobProperty.ThrottleCategory(name, perNode, total, null))
-    descriptor.save()
-  }
 }

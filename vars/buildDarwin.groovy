@@ -8,7 +8,6 @@
  */
 
 import groovy.transform.Field
-import hudson.plugins.throttleconcurrents.ThrottleJobProperty
 
 /*
  * `mac` platforms run STEPS with the signing credentials and have tests; the others run their single
@@ -47,7 +46,6 @@ import hudson.plugins.throttleconcurrents.ThrottleJobProperty
 @Field final List MAC_XCODES = ['Default', 'Xcode_26.0.1.app', 'Xcode_16.0.app', 'Xcode_15.2.app', 'Xcode_14.2.app']
 @Field final List EMBEDDED_XCODES = ['Default', 'Xcode-26.3.0.app', 'Xcode_16.0.app', 'Xcode_15.3.app', 'Xcode_15.2.app',
     'Xcode_14.2.app', 'Xcode12.4.app']
-@Field final List RELEASE_BRANCHES = ['Nexus', 'Omega', 'Piers']
 
 // The Mac jobs' shell steps, with @DIR@ for the buildsteps folder and @ARCH@ for the dmg's architecture
 @Field final List STEPS = [
@@ -146,7 +144,7 @@ def call(Map config) {
   // A job that hasn't declared its parameters yet gets them as strings
   boolean upload = params.UPLOAD_RESULT == null ? p.upload : params.UPLOAD_RESULT.toString() == 'true'
   String pullId = env.ghprbPullId && env.ghprbPullId != 'null' ? env.ghprbPullId : null
-  String suffix = workspaceSuffix(repo, revision, env.ghprbGhRepository, env.ghprbTargetBranch)
+  String suffix = platformCommon.workspaceSuffix(repo, revision, env.ghprbGhRepository, env.ghprbTargetBranch)
   // The node's default workspace is workspace/<job>; asking for it again gives <job>@2
   String workspace = suffix ? "workspace/${env.JOB_BASE_NAME}${suffix}" : ''
   String addons = p.mac ? '^peripheral\\.joystick$' : 'all'
@@ -154,7 +152,7 @@ def call(Map config) {
 
   // One build of each job per agent, as the freestyle jobs' throttle has
   String category = "darwin/${dir}"
-  addThrottleCategory(category)
+  platformCommon.addThrottleCategory(category, 1, 0)
 
   pipeline {
     agent none
@@ -196,9 +194,7 @@ def call(Map config) {
           stage('Checkout') {
             steps {
               script {
-                // The freestyle jobs' SCM checkout retry count of 4: five attempts
-                Map scm = retry(5) { checkoutRevision(repo, revision, pullId) }
-                currentBuild.displayName = "${repo}-${revision}-${scm.GIT_COMMIT.take(7)}-#${env.BUILD_NUMBER}"
+                Map scm = platformCommon.checkoutRevision(repo, revision, pullId)
                 env.GIT_COMMIT = scm.GIT_COMMIT
               }
             }
@@ -262,23 +258,6 @@ void publishResults(Map p, String revision, boolean upload) {
   }
 }
 
-Map checkoutRevision(String repo, String revision, String pullId) {
-  String refspec = "+refs/heads/*:refs/remotes/origin/* +refs/heads/*:refs/remotes/${repo}/*"
-  if (pullId) {
-    refspec += " +refs/pull/${pullId}/*:refs/remotes/origin/pr/${pullId}/* +refs/pull/${pullId}/*:refs/remotes/${repo}/pr/${pullId}/*"
-  }
-  return checkout([$class: 'GitSCM',
-    branches: [[name: revision]],
-    browser: [$class: 'GithubWeb', repoUrl: "https://github.com/${repo}/xbmc/"],
-    userRemoteConfigs: [[url: "https://github.com/${repo}/xbmc.git", credentialsId: 'github-app-xbmc', refspec: refspec]],
-    extensions: [
-      [$class: 'CloneOption', shallow: false, noTags: false, reference: "${env.WORKSPACE}/../kodi", timeout: 60, depth: 0,
-       honorRefspec: true],
-      [$class: 'CheckoutOption', timeout: 20],
-      [$class: 'PruneStaleBranch'],
-    ]])
-}
-
 void recordWarnings(Map p) {
   List filters = p.mac ? [includeFile('xbmc/.*')] : [excludeCategory('-Wshorten-64-to-32'), includeFile('xbmc/.*')]
   if (p.qualityGate) {
@@ -318,26 +297,5 @@ mv upload/${moved} "${nightly}/\""""
     throw e
   } catch (Exception e) {
     echo "Upload failed: ${e.message}"
-  }
-}
-
-/** A workspace of its own for each release branch of xbmc's own repository, or a PR to one. */
-@NonCPS
-String workspaceSuffix(String repo, String revision, String ghRepository, String targetBranch) {
-  if (repo == 'xbmc' && revision in RELEASE_BRANCHES) {
-    return '_' + revision
-  }
-  if (ghRepository == 'xbmc/xbmc' && targetBranch in RELEASE_BRANCHES) {
-    return '_' + targetBranch
-  }
-  return ''
-}
-
-@NonCPS
-void addThrottleCategory(String name) {
-  ThrottleJobProperty.DescriptorImpl descriptor = ThrottleJobProperty.fetchDescriptor()
-  if (descriptor.getCategories().every { it.getCategoryName() != name }) {
-    descriptor.getCategories().add(new ThrottleJobProperty.ThrottleCategory(name, 1, 0, null))
-    descriptor.save()
   }
 }
