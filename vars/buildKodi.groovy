@@ -255,9 +255,9 @@ def call(Map buildParams = [:]) {
                                 env.CONFIGEXTRA = "--with-platform=wasm --with-toolchain=\${EMSDK}"
                                 env.filename = 'wasm_packaging/**'
                                 uploadFileName = 'kodi-BUILDREV-wasm'
+                                uploadSubDir = uploadFolder == 'nightlies' ? "wasm/${Revision}" : 'wasm'
                                 emccVersion = sh(returnStdout: true, script: '$EMSDK/upstream/emscripten/emcc -dumpversion').trim()
                                 verifyHash = "_${CONFIGURATION}_${emccVersion}"
-                                canUpload = false
                                 break
                             case 'Linux_webos':
                                 os = 'linux'
@@ -411,6 +411,8 @@ def call(Map buildParams = [:]) {
                         publishPattern = filename.split(',').collect { "build/${it}" }.join(',')
                         archiveArtifacts artifacts: publishPattern, followSymlinks: false
                         env.uploadFile = "${uploadFileName.replace('BUILDREV', buildTag)}"
+                        sh "tar -C build --transform 's,^wasm_packaging,${uploadFile},' -czf ${uploadFile}.tar.gz wasm_packaging"
+                        publishPattern = "${uploadFile}.tar.gz"
                     }
                 }
             }
