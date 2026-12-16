@@ -91,7 +91,10 @@ def call(Map buildParams = [:]) {
     // branch does not replace the depends build of another.
     def targetBranch = env.ghprbTargetBranch ?: params.Revision
     def branchSuffix = ['Nexus', 'Omega', 'Piers'].contains(targetBranch) ? '_' + targetBranch : ''
-    env.WORKSPACESUFFIX = (platform =~ /Linux/ ? platform.toLowerCase() + renderSystem : '') + branchSuffix
+    // Wasm needs a workspace of its own: without a suffix the container gets '<job>@2', and emscripten
+    // reads the '@' in its preload paths as a separator.
+    def platformSuffix = platform =~ /Linux/ ? platform.toLowerCase() + renderSystem : platform =~ /Wasm/ ? platform.toLowerCase() : ''
+    env.WORKSPACESUFFIX = platformSuffix + branchSuffix
     env.TARBALLS_DIR = '$WORKSPACE/../xbmc-tarballs'
     env.CONFIGURATION = params.Configuration == 'Release' ? 'Release' : 'Debug'
     env.BUILD_CAUSE = env.BUILD_CAUSE ?: 'manual'
