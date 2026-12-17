@@ -98,4 +98,17 @@ class BuildKodiTest extends BasePipelineTest {
         script.call(platform: 'Android_arm64', buildthreads: 64, qualityGateThreshold: 6, ndk_version: '21', RUN_TESTS: 'true')
         assert given == [arch: 'arm64', buildthreads: 64, qualityGateThreshold: 6, ndk_version: '21']
     }
+
+    @Test
+    void passesLinuxToBuildLinuxWithItsArchitecture() {
+        Map given
+        helper.registerAllowedMethod('buildLinux', [Map]) { Map m -> given = m }
+        script.call(platform: 'Linux_arm64', rendersystem: 'gles', image: 'linux:1', qualityGateThreshold: 5, cli_path: '/cli')
+        assert given == [arch: 'arm64', rendersystem: 'gles', image: 'linux:1', qualityGateThreshold: 5]
+    }
+
+    @Test
+    void rejectsAPlatformItDoesNotBuild() {
+        assert unknownParameterError([platform: 'Ubuntu-ppa']).startsWith("buildKodi: unknown platform 'Ubuntu-ppa'")
+    }
 }
