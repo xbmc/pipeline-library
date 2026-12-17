@@ -164,32 +164,8 @@ def call(Map buildParams = [:]) {
             stage('Checkout Scm') {
                 steps {
                     script {
-                        env.GITHUB_REPO = params.GITHUB_REPO.trim()
-
-                        if (env.ghprbPullId && env.ghprbPullId != 'null') {
-                            env.PULLID = env.ghprbPullId.trim()
-                            echo "setting PULLID to ghprbPullId: ${PULLID}"
-                        }
-                        else if (params.PR) {
-                            env.PULLID = params.PR.trim()
-                            echo "setting PULLID to params.PR: ${PULLID}"
-                        }
-                        if (env.PULLID) {
-                            env.Revision = "refs/remotes/${GITHUB_REPO}/pr/${PULLID}/merge"
-                            echo "Building Pull Request: ${PULLID}, overriding Revision: ${Revision}"
-                            env.PULLREFSPEC = "+refs/pull/${PULLID}/*:refs/remotes/origin/pr/${PULLID}/* +refs/pull/${PULLID}/*:refs/remotes/${GITHUB_REPO}/pr/${PULLID}/*"
-                        }
-                        echo "Building host: ${BUILD_HOST}  config: ${CONFIGURATION} revision: ${Revision} repo: ${GITHUB_REPO}"
+                        kodiCommon.checkoutScm()
                     }
-                    checkout(
-                        [$class: 'GitSCM', branches: [[name: "${Revision}"]],
-                        browser: [$class: 'GithubWeb', repoUrl: "https://github.com/${GITHUB_REPO}/xbmc/"],
-                            extensions: [[$class: 'CloneOption', noTags: false, reference: '$WORKSPACE/../kodi', shallow: false, timeout: 120],
-                            [$class: 'CheckoutOption', timeout: 120], [$class: 'PruneStaleBranch']],
-                            userRemoteConfigs: [[credentialsId: 'github-app-xbmc',
-                                refspec: "+refs/heads/*:refs/remotes/origin/* +refs/heads/*:refs/remotes/${GITHUB_REPO}/* ${PULLREFSPEC}",
-                                url: "https://github.com/${GITHUB_REPO}/xbmc.git"]]
-                        ])
                 }
             }
 
@@ -278,25 +254,7 @@ def call(Map buildParams = [:]) {
             stage('Check depends') {
                 steps {
                     script {
-                        /* TODO: fix external library
-                            verifyResult = buildHash(
-                                path: env.WORKSPACE +'tools/depends', config: params.Configuration, sdk: env.SDK_PATH, ndk: env.NDKVER
-                            )
-                        */
-                        hashStr = 'none'
-                        hashFromTag = 'invalid'
-                        try {
-                            rev = sh(returnStdout: true, script: "git rev-list HEAD --max-count=1 $WORKSPACE/tools/depends")
-                            hashStr = rev.trim() + verifyHash
-                            hashFromTag = readFile(file: "${WORKSPACE}/tools/depends/.last_success_revision")
-                            println 'hashFromTag: ' + hashFromTag
-                        }
-                        catch (error) {
-                            println 'Error verifying depends hash'
-                        }
-
-                        env.BUILD_DEPENDS = hashFromTag == hashStr ? 'no' : 'yes'
-                        println 'BUILD_DEPENDS: ' + env.BUILD_DEPENDS
+                        kodiCommon.checkDepends(verifyHash)
                     }
                 }
             }
@@ -305,23 +263,7 @@ def call(Map buildParams = [:]) {
                 when { equals expected: 'yes', actual: env.BUILD_DEPENDS  }
                 steps {
                     script {
-                        env.DEBUG_SWITCH = env.CONFIGURATION == 'Release' ? '--disable-debug' : '--enable-debug'
-                        sh 'bash -c "\
-                          cd $WORKSPACE/tools/depends \
-                          && git clean -f -xfd . \
-                          && ./bootstrap \
-                          && ./configure \
-                            --with-tarballs=$TARBALLS_DIR \
-                            --host=$BUILD_HOST \
-                            --prefix=$WORKSPACE/tools/depends/xbmc-depends \
-                            $CONFIGEXTRA \
-                            $DEBUG_SWITCH \
-                          && make -j$BUILDTHREADS \
-                        "'
-
-                        rev = sh(returnStdout: true, script: "git rev-list HEAD --max-count=1 $WORKSPACE/tools/depends")
-                        hashStr = rev.trim() + verifyHash
-                        writeFile file: "${WORKSPACE}/tools/depends/.last_success_revision", text: "${hashStr}"
+                        kodiCommon.buildDepends(verifyHash)
                     }
                 }
             }
@@ -330,12 +272,7 @@ def call(Map buildParams = [:]) {
                 when { equals expected: true, actual: params.BUILD_BINARY_ADDONS }
                 steps {
                     script {
-                        env.FAILED_BUILD_FILENAME = '.last_failed_revision'
-                        sh 'bash -c "\
-                            echo \\"building binary addons: $ADDONS\\" \
-                            && cd $WORKSPACE/tools/depends/target/binary-addons \
-                            && make -j$BUILDTHREADS ADDONS=\\"$ADDONS\\" V=1 VERBOSE=1 \
-                          "'
+                        kodiCommon.buildBinaryAddons()
                     }
                 }
             }
@@ -343,13 +280,7 @@ def call(Map buildParams = [:]) {
             stage('Build kodi') {
                 steps {
                     script {
-                        sh '''
-                          cd $WORKSPACE
-                          rm -rf $WORKSPACE/build
-                          make -C $WORKSPACE/tools/depends/target/cmakebuildsys
-                          cd build
-                          make -j$BUILDTHREADS VERBOSE=1
-                        '''
+                        kodiCommon.compileKodi()
                     }
                 }
             }
@@ -448,29 +379,8 @@ def call(Map buildParams = [:]) {
                 }
                 steps {
                     script {
-                        echo "uploading ${uploadFile}.*"
-                        echo "calling /usr/local/bin/jenkins-move-kodi.sh ${publishPattern} ${uploadFolder}/${uploadSubDir}"
+                        kodiCommon.upload(env.uploadFile, publishPattern, uploadFolder, uploadSubDir)
                     }
-                    sshPublisher(
-                        publishers: [
-                            sshPublisherDesc(
-                                configName: 'mirrors-upload',
-                                transfers: [
-                                    sshTransfer(
-                                        sourceFiles: "${uploadFile}*"
-                                    )
-                                ]
-                            ),
-                            sshPublisherDesc(
-                                configName: 'jenkins-move-kodi',
-                                transfers: [
-                                    sshTransfer(
-                                        execCommand: "/usr/local/bin/jenkins-move-kodi.sh ${publishPattern} ${uploadFolder}/${uploadSubDir}"
-                                    )
-                                ]
-                            )
-                        ]
-                    )
                 }
             }
         }
