@@ -56,7 +56,7 @@ def call(Map config = [:]) {
   Map results = [:]
   Map runs = [:]
   node('buildall') {
-    ws("workspace/${isChoice ? 'BuildMulti-Choice' : 'BuildMulti-All'}-pipeline") {
+    ws("workspace/${env.JOB_BASE_NAME}") {
       String sha = checkoutRevision(current.GITHUB_REPO, current.Revision)
       currentBuild.displayName = "${current.GITHUB_REPO}-${current.Revision}-${sha.take(7)}-${env.BUILD_NUMBER}"
 
