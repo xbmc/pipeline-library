@@ -12,7 +12,7 @@ import groovy.transform.Field
 /*
  * `upload` and `binaryAddons` are UPLOAD_RESULT's and BUILD_BINARY_ADDONS's defaults. `gatedDepends`
  * runs the dependency steps only when there is no make-depends.bat. `tests` is the folder run-tests.bat
- * writes its results to; UWP has no test step but publishes a gtestresults.xml if one turns up.
+ * writes its results to; UWP has no test step.
  * Each upload transfer sends `files` from `setup` and moves them on the mirror with `nightly` or
  * `test`, ignoring a failed move where `nightlyOk` or `testOk` is set. `packages` are archived.
  */
@@ -165,7 +165,9 @@ def call(Map config) {
 
 /** The freestyle jobs' publishers: the tests, the packages, the addon badge and the upload. */
 void publishResults(Map p, String revision, boolean upload) {
-  platformCommon.publishTests(p.tests ? "${p.tests}/gtestresults.xml" : 'gtestresults.xml')
+  if (p.tests) {
+    platformCommon.publishTests("${p.tests}/gtestresults.xml")
+  }
   boolean built = currentBuild.currentResult in ['SUCCESS', 'UNSTABLE']
   // A missing package fails a build that hasn't already failed
   archiveArtifacts artifacts: p.packages, allowEmptyArchive: !built

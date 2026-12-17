@@ -331,6 +331,7 @@ mv upload/*x86_64.dmg "/var/www/downloads/nightlies/osx/x86_64/master/"'''
             'make-xbmc', 'package']
         assert stagesRun == ['Checkout', 'Prepare', 'Depends', 'Build', 'Package']
         assert credentials.isEmpty()
+        assert junit.isEmpty()
         assert nodes() == ['ios-aarch64']
         assert definitions.find { it.name == 'RUN_TESTS' }.defaultValue == false
         assert definitions.find { it.name == 'ADDONS' }.defaultValue == 'all'

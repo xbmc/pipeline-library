@@ -311,15 +311,6 @@ mv upload/*Setup-*-x86.exe "/var/www/downloads/nightlies/windows/win32/master/"'
     }
 
     @Test
-    void publishesUWPsTestsIfAnyTurnUp() {
-        existing << 'gtestresults.xml'
-        script.call(platform: 'x64-uwp')
-        assert junit == [[testResults: 'gtestresults.xml', checksName: 'Tests']]
-        assert archived == [[artifacts: 'gtestresults.xml', allowEmptyArchive: true],
-            [artifacts: 'project/UWPBuildSetup/*-x64.msix,project/UWPBuildSetup/*-x64.cer', allowEmptyArchive: false]]
-    }
-
-    @Test
     void uploadsEachUWPPackage() {
         params.putAll([UPLOAD_RESULT: true, Revision: 'master'])
         script.call(platform: 'x64-uwp')
