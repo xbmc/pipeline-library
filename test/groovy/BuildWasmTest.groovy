@@ -1,4 +1,4 @@
-import com.lesfurets.jenkins.unit.declarative.agent.DockerAgentDeclaration
+import com.lesfurets.jenkins.unit.declarative.AgentDeclaration
 import com.lesfurets.jenkins.unit.declarative.DeclarativePipelineTest
 import com.lesfurets.jenkins.unit.declarative.ParametersDeclaration
 import org.junit.jupiter.api.AfterEach
@@ -34,7 +34,7 @@ class BuildWasmTest extends DeclarativePipelineTest {
         ParametersDeclaration.metaClass.choice = { Map m -> definitions << m + [type: 'choice'] }
         ParametersDeclaration.metaClass.string = { Map m -> definitions << m + [type: 'string'] }
         ParametersDeclaration.metaClass.booleanParam = { Map m -> definitions << m + [type: 'boolean'] }
-        DockerAgentDeclaration.metaClass.customWorkspace = { String w -> workspaces << w }
+        AgentDeclaration.metaClass.customWorkspace = { String w -> workspaces << w }
 
         helper.registerAllowedMethod('buildDiscarder', [Object], null)
         helper.registerAllowedMethod('logRotator', [Map], { Map m -> m })
@@ -68,7 +68,12 @@ class BuildWasmTest extends DeclarativePipelineTest {
     @AfterEach
     void restoreDeclarations() {
         GroovySystem.metaClassRegistry.removeMetaClass(ParametersDeclaration)
-        GroovySystem.metaClassRegistry.removeMetaClass(DockerAgentDeclaration)
+        GroovySystem.metaClassRegistry.removeMetaClass(AgentDeclaration)
+    }
+
+    List nodes() {
+        helper.callStack.findAll { it.methodName == 'echo' }.collect { it.args[0].toString() }
+            .findAll { it.startsWith('Executing on agent [label:') }
     }
 
     List agents() {
@@ -85,12 +90,13 @@ class BuildWasmTest extends DeclarativePipelineTest {
     }
 
     @Test
-    void buildsInTheWasmImageInAWorkspaceOfItsOwn() {
+    void buildsInTheWasmImage() {
         script.call()
         assert agents()[0].contains('image:localhost/kodi/jenkins/wasm:latest')
-        assert agents()[0].contains('label:docker-android || docker-linux')
+        assert nodes() == ['Executing on agent [label:docker-android || docker-linux]']
+        assert agents()[0].contains('reuseNode:true')
         assert agents()[0].contains('/home/jenkins/jenkins-root/workspace/.ccacheWasm_wasm32:/home/jenkins/.ccache:rw')
-        assert workspaces == ['workspace/wasm-pipeline' + 'wasm_wasm32']
+        assert workspaces == ['']
     }
 
     @Test
@@ -111,7 +117,7 @@ class BuildWasmTest extends DeclarativePipelineTest {
     void buildsReleaseBranchesInTheirOwnWorkspace() {
         params.Revision = 'Piers'
         script.call()
-        assert workspaces == ['workspace/wasm-pipelinewasm_wasm32_Piers']
+        assert workspaces == ['workspace/wasm-pipeline_Piers']
     }
 
     @Test

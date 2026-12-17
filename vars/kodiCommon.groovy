@@ -158,3 +158,36 @@ void validateParams(String caller, Map given, List validParams) {
 String branchSuffix(String targetBranch) {
   return ['Nexus', 'Omega', 'Piers'].contains(targetBranch) ? '_' + targetBranch : ''
 }
+
+/**
+ * Sets the environment every Kodi pipeline starts with. `config` is the pipeline's named arguments
+ * (buildthreads, addons).
+ */
+void setEnvironment(Map config) {
+  env.BUILDTHREADS = config.containsKey('buildthreads') && config.buildthreads <= 64 ? config.buildthreads : 64
+  // The node has the workspace of the job already, and asking for that name again gives '<job>@2'.
+  String suffix = branchSuffix(env.ghprbTargetBranch ?: params.Revision)
+  env.CUSTOM_WORKSPACE = suffix ? "workspace/${env.JOB_BASE_NAME}${suffix}" : ''
+  env.TARBALLS_DIR = '$WORKSPACE/../xbmc-tarballs'
+  env.CONFIGURATION = params.Configuration == 'Release' ? 'Release' : 'Debug'
+  env.BUILD_CAUSE = env.BUILD_CAUSE ?: 'manual'
+  env.UPSTREAM_BUILD_CAUSE = env.UPSTREAM_BUILD_CAUSE ?: 'none'
+  env.ADDONS = config.addons ?: params.ADDONS
+  env.BUILD_BINARY_ADDONS = params.BUILD_BINARY_ADDONS
+  env.PULLID = ''
+  env.PULLREFSPEC = ''
+}
+
+/** Whether the build is to be uploaded: UPLOAD_RESULT, which a calling job may pass as an environment variable. */
+boolean uploadRequested() {
+  return (env.UPLOAD_RESULT == true || env.UPLOAD_RESULT == 'true' || env.UPLOAD_RESULT == 'True') ? true : params.UPLOAD_RESULT
+}
+
+/** What every Kodi pipeline does after it: the add-on status, the warnings and the badge. */
+void publishResults(def qualityGateThreshold) {
+  if (params.BUILD_BINARY_ADDONS) {
+    buildKodi.addonStatusBadge(env.WORKSPACE + '/cmake/addons/.success', env.WORKSPACE + '/cmake/addons/.failure')
+  }
+  recordIssues filters: [includeFile('xbmc/.*'), excludeFile('tools/depends/.*')], qualityGates: [[threshold: qualityGateThreshold, type: 'TOTAL', unstable: false]], tools: [clang()]
+  addEmbeddableBadgeConfiguration(id: '$BUILD_TAG')
+}
