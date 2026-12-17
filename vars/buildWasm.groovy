@@ -11,21 +11,12 @@ def call(Map config = [:]) {
     String buildImage = config.image ?: 'localhost/kodi/jenkins/wasm:latest'
     String defaultAddons = config.binary_addons ?: 'peripheral.joystick'
     def qualityGateThreshold = config.containsKey('qualityGateThreshold') ? config.qualityGateThreshold : 1
-    def uploadArtifact = (env.UPLOAD_RESULT == true || env.UPLOAD_RESULT == 'true' || env.UPLOAD_RESULT == 'True') ? true : params.UPLOAD_RESULT
+    def uploadArtifact = kodiCommon.uploadRequested()
     String uploadFolder = platformCommon.isNightly() ? 'nightlies' : 'test-builds'
 
-    env.BUILDTHREADS = config.containsKey('buildthreads') && config.buildthreads <= 64 ? config.buildthreads : 64
     // A workspace of its own: without a suffix the container gets '<job>@2', and emscripten reads the '@'
     // in its preload paths as a separator.
-    env.WORKSPACESUFFIX = 'wasm_wasm32' + kodiCommon.branchSuffix(env.ghprbTargetBranch ?: params.Revision)
-    env.TARBALLS_DIR = '$WORKSPACE/../xbmc-tarballs'
-    env.CONFIGURATION = params.Configuration == 'Release' ? 'Release' : 'Debug'
-    env.BUILD_CAUSE = env.BUILD_CAUSE ?: 'manual'
-    env.UPSTREAM_BUILD_CAUSE = env.UPSTREAM_BUILD_CAUSE ?: 'none'
-    env.ADDONS = config.addons ?: params.ADDONS
-    env.BUILD_BINARY_ADDONS = params.BUILD_BINARY_ADDONS
-    env.PULLID = ''
-    env.PULLREFSPEC = ''
+    kodiCommon.setEnvironment(config, 'wasm_wasm32')
 
     String verifyHash = ''
     String uploadSubDir = ''
@@ -148,12 +139,8 @@ def call(Map config = [:]) {
         post {
             always {
                 script {
-                    if (params.BUILD_BINARY_ADDONS) {
-                        buildKodi.addonStatusBadge(env.WORKSPACE + '/cmake/addons/.success', env.WORKSPACE + '/cmake/addons/.failure')
-                    }
+                    kodiCommon.publishResults(qualityGateThreshold)
                 }
-                recordIssues filters: [includeFile('xbmc/.*'), excludeFile('tools/depends/.*')], qualityGates: [[threshold: qualityGateThreshold, type: 'TOTAL', unstable: false]], tools: [clang()]
-                addEmbeddableBadgeConfiguration(id: '$BUILD_TAG')
             }
         }
     }
