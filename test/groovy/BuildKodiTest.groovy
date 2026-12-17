@@ -82,4 +82,12 @@ class BuildKodiTest extends BasePipelineTest {
         script.call(platform: 'Wasm_wasm32', image: 'wasm:2', binary_addons: 'pvr.*', RUN_TESTS: 'true')
         assert given == [image: 'wasm:2', binary_addons: 'pvr.*']
     }
+
+    @Test
+    void passesWebosToBuildWebosWithTheOptionsItKnows() {
+        Map given
+        helper.registerAllowedMethod('buildWebos', [Map]) { Map m -> given = m }
+        script.call(platform: 'Linux_webos', image: 'webos:2', cli_path: '/cli', toolchain_path: '/tc', RUN_TESTS: 'true')
+        assert given == [image: 'webos:2', cli_path: '/cli', toolchain_path: '/tc']
+    }
 }

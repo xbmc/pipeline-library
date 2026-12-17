@@ -5,6 +5,10 @@ def call(Map buildParams = [:]) {
         'RUN_TESTS', 'qualityGateThreshold', 'FILTER_TESTS', 'cli_path'
     ]
     kodiCommon.validateParams('buildKodi', buildParams, validParams)
+    if (buildParams.platform == 'Linux_webos') {
+        return buildWebos(buildParams.subMap(['image', 'binary_addons', 'buildthreads', 'addons', 'qualityGateThreshold',
+                                              'toolchain_path', 'cli_path']))
+    }
     if (buildParams.platform == 'Wasm_wasm32') {
         return buildWasm(buildParams.subMap(['image', 'binary_addons', 'buildthreads', 'addons', 'qualityGateThreshold']))
     }
@@ -18,7 +22,6 @@ def call(Map buildParams = [:]) {
         'Linux_arm64': 'aarch64-linux-gnu',
         'Linux_x86_64': 'x86_64-linux-gnu',
         'Ubuntu-ppa': 'linux-native',
-        'Linux_webos': 'arm-webos-linux-gnueabi'
     ]
 
     // make sure Jenkins job name starts with the platform name, e.g. Android, Linux
@@ -88,7 +91,6 @@ def call(Map buildParams = [:]) {
     env.CONFIGEXTRA = ''
     env.filename = ''
     env.uploadFile = ''
-    env.CLITOOL = ''
 
 
     pipeline {
@@ -188,17 +190,6 @@ def call(Map buildParams = [:]) {
                                 verifyHash = "_${CONFIGURATION}_${renderSystem}"
                                 canUpload = false
                                 break
-                            case 'Linux_webos':
-                                os = 'linux'
-                                env.CONFIGURATION = params.Configuration == 'Default' ? 'Release' : params.Configuration
-                                toolchain = toolChain == '/usr' ? '/home/jenkins/webos-tools/arm-webos-linux-gnueabi_sdk-buildroot' : toolChain
-                                env.CLITOOL = buildParams.containsKey('cli_path') ? buildParams.cli_path : '/home/jenkins/webos-tools/CLI/bin'
-                                env.CONFIGEXTRA = "--with-toolchain=${toolchain}"
-                                env.filename = 'org.xbmc.kodi_*_arm.ipk'
-                                uploadFileName = 'org.xbmc.kodi_BUILDREV_arm.ipk'
-                                uploadSubDir = uploadFolder == 'nightlies' ? "webos/${Revision}" : 'webos'
-                                verifyHash = "_${CONFIGURATION}_"
-                                break
                         }
                     }
                 }
@@ -276,28 +267,6 @@ def call(Map buildParams = [:]) {
                         sh '[ -f $WORKSPACE/${filename}.apk ] && mv $WORKSPACE/${filename}.apk $WORKSPACE/${uploadFile}.apk || echo "Kodi APK not found!"'
                         sh '[ -f $WORKSPACE/${filename}.aab ] && mv $WORKSPACE/${filename}.aab $WORKSPACE/${uploadFile}.aab || :'
                         publishPattern = "${uploadFile}.apk,${uploadFile}.aab"
-                        archiveArtifacts artifacts: publishPattern, followSymlinks: false
-                    }
-                }
-            }
-
-            stage('Package webos') {
-                when { equals expected: 'Linux_webos', actual: platform }
-                steps {
-                    script {
-                        sh '''
-                            export PATH=$PATH:$CLITOOL
-                            cd $WORKSPACE/build
-                            make -j$BUILDTHREADS ipk
-                        '''
-                    }
-                    script {
-                        buildRev = sh(returnStdout: true, script: 'git show -s --abbrev=8  --pretty=format:"%cs_%h"').replace('-', '').replace('_', '-')
-                        tag = env.PULLID ? 'PR' + env.PULLID : env.Revision
-                        buildTag = "${buildRev}-${tag}"
-                        env.uploadFile = uploadFileName.replace('BUILDREV', buildTag.replace('/', ''))
-                        sh '[ -f $WORKSPACE/build/${filename} ] && mv $WORKSPACE/build/${filename} $WORKSPACE/${uploadFile} || echo "Kodi IPK not found!"'
-                        publishPattern = "${uploadFile}"
                         archiveArtifacts artifacts: publishPattern, followSymlinks: false
                     }
                 }
