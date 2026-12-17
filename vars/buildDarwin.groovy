@@ -226,11 +226,8 @@ def call(Map config) {
 
 /** The freestyle jobs' publishers: the tests, the packages, the addon badge, the upload and the warnings. */
 void publishResults(Map p, String revision, boolean upload) {
+  platformCommon.publishTests('gtestresults.xml')
   boolean built = currentBuild.currentResult in ['SUCCESS', 'UNSTABLE']
-  if (fileExists('gtestresults.xml')) {
-    junit testResults: 'gtestresults.xml', checksName: 'Tests'
-    archiveArtifacts artifacts: 'gtestresults.xml', allowEmptyArchive: true
-  }
   // A missing package fails a build that hasn't already failed
   archiveArtifacts artifacts: p.packages, allowEmptyArchive: !built
   if (p.symbols) {

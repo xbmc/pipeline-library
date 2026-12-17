@@ -17,6 +17,7 @@ class BuildDarwinTest extends DeclarativePipelineTest {
     List environments = []
     List archived = []
     List junit = []
+    int failures = 0
     List issues = []
     List uploads = []
     List sleeps = []
@@ -30,6 +31,7 @@ class BuildDarwinTest extends DeclarativePipelineTest {
     @BeforeEach
     void setUp() {
         super.setUp()
+        TrackedBuild.install(binding)
         common = loadScript('vars/platformCommon.groovy')
         binding.setVariable('platformCommon', common)
         binding.getVariable('env').putAll([JOB_BASE_NAME: 'OSX-64-pipeline', BUILD_NUMBER: '7', WORKSPACE: '/ws'])
@@ -73,7 +75,7 @@ class BuildDarwinTest extends DeclarativePipelineTest {
             }
         }
         helper.registerAllowedMethod('fileExists', [String]) { String f -> f == 'gtestresults.xml' && testResults }
-        helper.registerAllowedMethod('junit', [Map]) { Map m -> junit << m }
+        helper.registerAllowedMethod('junit', [Map]) { Map m -> junit << m; [failCount: failures] }
         helper.registerAllowedMethod('archiveArtifacts', [Map]) { Map m -> archived << m }
         helper.registerAllowedMethod('clang', [], { -> 'clang' })
         helper.registerAllowedMethod('includeFile', [String]) { String f -> "include:${f}".toString() }
@@ -240,6 +242,16 @@ class BuildDarwinTest extends DeclarativePipelineTest {
             '''if [ -f "/var/www/downloads/nightlies/osx/x86_64/master" ]; then rm -f "/var/www/downloads/nightlies/osx/x86_64/master"; fi
 mkdir -p "/var/www/downloads/nightlies/osx/x86_64/master"
 mv upload/*x86_64.dmg "/var/www/downloads/nightlies/osx/x86_64/master/"'''
+    }
+
+    @Test
+    void failsTheBuildAndDoesNotUploadWhenATestFailed() {
+        testResults = true
+        failures = 1
+        script.call(platform: 'osx64')
+        assert binding.getVariable('currentBuild').result == 'FAILURE'
+        assert uploads.isEmpty()
+        assert issues.isEmpty()
     }
 
     @Test

@@ -145,17 +145,8 @@ def call(Map config) {
 
 /** The freestyle jobs' publishers: the tests, the packages, the addon badge and the upload. */
 void publishResults(Map p, String revision, boolean upload) {
+  platformCommon.publishTests(p.tests ? "${p.tests}/gtestresults.xml" : 'gtestresults.xml')
   boolean built = currentBuild.currentResult in ['SUCCESS', 'UNSTABLE']
-  if (p.tests && fileExists("${p.tests}/gtestresults.xml")) {
-    archiveArtifacts artifacts: "${p.tests}/gtestresults.xml"
-    xunit thresholdMode: 1, thresholds: [failed(failureThreshold: '0', failureNewThreshold: '0')],
-        tools: [GoogleTest(pattern: "**/${p.tests}/gtestresults.xml", skipNoTestFiles: false, failIfNotNew: true,
-            deleteOutputFiles: true, stopProcessingIfError: true)]
-  }
-  if (p.uwp && fileExists('gtestresults.xml')) {
-    junit testResults: 'gtestresults.xml', checksName: 'Tests'
-    archiveArtifacts artifacts: 'gtestresults.xml', allowEmptyArchive: true
-  }
   // A missing package fails a build that hasn't already failed
   archiveArtifacts artifacts: p.packages, allowEmptyArchive: !built
   buildKodi.addonStatusBadge("${env.WORKSPACE}/cmake/addons/.success", "${env.WORKSPACE}/cmake/addons/.failure")

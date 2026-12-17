@@ -43,3 +43,15 @@ Map checkoutRevision(String repo, String revision, String pullId) {
   currentBuild.displayName = "${repo}-${revision}-${scm.GIT_COMMIT.take(7)}-#${env.BUILD_NUMBER}"
   return scm
 }
+
+/** Publishes the gtest results at `results`, if the build wrote any, and fails the build if a test failed. */
+void publishTests(String results) {
+  if (!fileExists(results)) {
+    return
+  }
+  def summary = junit testResults: results, checksName: 'Tests'
+  archiveArtifacts artifacts: results, allowEmptyArchive: true
+  if (summary.failCount > 0) {
+    currentBuild.result = 'FAILURE'
+  }
+}

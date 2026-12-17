@@ -94,10 +94,7 @@ def call() {
 
 /** The freestyle job's publishers: test results for every build, the warnings recorder only if it hasn't failed. */
 void publishResults() {
-  if (fileExists('gtestresults.xml')) {
-    junit testResults: 'gtestresults.xml', checksName: 'Tests'
-    archiveArtifacts artifacts: 'gtestresults.xml', allowEmptyArchive: true
-  }
+  platformCommon.publishTests('gtestresults.xml')
   if (currentBuild.currentResult in ['SUCCESS', 'UNSTABLE']) {
     recordIssues tools: [clang()], filters: [includeFile('xbmc/.*')],
         qualityGates: [[threshold: 2, type: 'TOTAL', criticality: 'FAILURE']]

@@ -16,7 +16,6 @@ class BuildWindowsTest extends DeclarativePipelineTest {
     def common
     List environments = []
     List archived = []
-    List xunit = []
     List junit = []
     List uploads = []
     List sleeps = []
@@ -31,6 +30,7 @@ class BuildWindowsTest extends DeclarativePipelineTest {
     @BeforeEach
     void setUp() {
         super.setUp()
+        TrackedBuild.install(binding)
         common = loadScript('vars/platformCommon.groovy')
         binding.setVariable('platformCommon', common)
         binding.getVariable('env').putAll([JOB_BASE_NAME: 'WIN-64-pipeline', BUILD_NUMBER: '7', WORKSPACE: 'C:/ws',
@@ -72,15 +72,7 @@ class BuildWindowsTest extends DeclarativePipelineTest {
         }
         helper.registerAllowedMethod('fileExists', [String]) { String f -> f in existing }
         helper.registerAllowedMethod('archiveArtifacts', [Map]) { Map m -> archived << m }
-        helper.registerAllowedMethod('failed', [Map]) { Map m -> m }
-        helper.registerAllowedMethod('GoogleTest', [Map]) { Map m -> m }
-        helper.registerAllowedMethod('xunit', [Map]) { Map m ->
-            xunit << m
-            if (testsFail) {
-                binding.getVariable('currentBuild').currentResult = 'FAILURE'
-            }
-        }
-        helper.registerAllowedMethod('junit', [Map]) { Map m -> junit << m }
+        helper.registerAllowedMethod('junit', [Map]) { Map m -> junit << m; [failCount: testsFail ? 2 : 0] }
         helper.registerAllowedMethod('sshTransfer', [Map]) { Map m -> m }
         helper.registerAllowedMethod('sshPublisherDesc', [Map]) { Map m -> m }
         helper.registerAllowedMethod('sshPublisher', [Map]) { Map m ->
@@ -188,10 +180,9 @@ class BuildWindowsTest extends DeclarativePipelineTest {
         existing << 'kodi-build.x64/gtestresults.xml'
         params.putAll([UPLOAD_RESULT: true, Revision: 'master'])
         script.call(platform: 'x64')
-        assert archived == [[artifacts: 'kodi-build.x64/gtestresults.xml'],
+        assert archived == [[artifacts: 'kodi-build.x64/gtestresults.xml', allowEmptyArchive: true],
             [artifacts: 'project/Win32BuildSetup/*Setup-*-x64.exe', allowEmptyArchive: false]]
-        assert xunit[0].thresholds == [[failureThreshold: '0', failureNewThreshold: '0']]
-        assert xunit[0].tools[0].pattern == '**/kodi-build.x64/gtestresults.xml'
+        assert junit == [[testResults: 'kodi-build.x64/gtestresults.xml', checksName: 'Tests']]
         assert badges == [['C:/ws/cmake/addons/.success', 'C:/ws/cmake/addons/.failure']]
         Map desc = uploads[0].publishers[0]
         assert desc.configName == 'Mirrors'
@@ -238,7 +229,8 @@ mv upload/*Setup-*-x86.exe "/var/www/downloads/nightlies/windows/win32/master/"'
         existing << 'kodi-build.x64/gtestresults.xml'
         testsFail = true
         script.call(platform: 'x64')
-        assert xunit.size() == 1
+        assert junit.size() == 1
+        assert binding.getVariable('currentBuild').result == 'FAILURE'
         assert uploads.isEmpty()
         assert badges.size() == 1
     }
@@ -288,7 +280,7 @@ mv upload/*Setup-*-x86.exe "/var/www/downloads/nightlies/windows/win32/master/"'
         Map addons = definitions.find { it.name == 'ADDONS' }
         assert addons.defaultValue == '*'
         assert definitions*.name.contains('RUN_TESTS')
-        assert xunit.isEmpty()
+        assert junit.isEmpty()
     }
 
     @Test

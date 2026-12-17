@@ -14,6 +14,7 @@ class BuildFreeBSDTest extends DeclarativePipelineTest {
     List checkouts = []
     List workspaces = []
     List junit = []
+    int failures = 0
     List issues = []
     Map discarder
     List definitions = []
@@ -23,6 +24,7 @@ class BuildFreeBSDTest extends DeclarativePipelineTest {
     @BeforeEach
     void setUp() {
         super.setUp()
+        TrackedBuild.install(binding)
         common = loadScript('vars/platformCommon.groovy')
         binding.setVariable('platformCommon', common)
         binding.getVariable('env').putAll([JOB_BASE_NAME: 'FreeBSD-pipeline', BUILD_NUMBER: '7', WORKSPACE: '/ws'])
@@ -46,7 +48,7 @@ class BuildFreeBSDTest extends DeclarativePipelineTest {
             }
         }
         helper.registerAllowedMethod('fileExists', [String]) { String f -> f == 'gtestresults.xml' && testResults }
-        helper.registerAllowedMethod('junit', [Map]) { Map m -> junit << m }
+        helper.registerAllowedMethod('junit', [Map]) { Map m -> junit << m; [failCount: failures] }
         helper.registerAllowedMethod('archiveArtifacts', [Map], null)
         helper.registerAllowedMethod('clang', [], { -> 'clang' })
         helper.registerAllowedMethod('includeFile', [String]) { String f -> "include:${f}".toString() }
@@ -112,6 +114,15 @@ class BuildFreeBSDTest extends DeclarativePipelineTest {
         assert issues.size() == 1
         assert issues[0].filters == ['include:xbmc/.*']
         assert issues[0].qualityGates == [[threshold: 2, type: 'TOTAL', criticality: 'FAILURE']]
+    }
+
+    @Test
+    void failsTheBuildWithoutWarningsWhenATestFailed() {
+        testResults = true
+        failures = 3
+        script.call()
+        assert binding.getVariable('currentBuild').result == 'FAILURE'
+        assert issues.isEmpty()
     }
 
     @Test
