@@ -27,11 +27,12 @@ class BuildMultiTest extends BasePipelineTest {
     List slack = []
     List summaries = []
     Map discarder
+    List workspaces = []
 
     @BeforeEach
     void setUp() {
         super.setUp()
-        binding.getVariable('env').putAll([JOB_NAME: 'BuildMulti-All-pipeline', BUILD_NUMBER: '9',
+        binding.getVariable('env').putAll([JOB_NAME: 'BuildMulti-All-pipeline', JOB_BASE_NAME: 'BuildMulti-All-pipeline', BUILD_NUMBER: '9',
             BUILD_URL: 'https://jenkins/all/9/', WORKSPACE: '/ws'])
         binding.setVariable('params', params)
         binding.getVariable('currentBuild').putAll([durationString: '2 hr 3 min and counting', previousBuild: null])
@@ -51,7 +52,7 @@ class BuildMultiTest extends BasePipelineTest {
         helper.registerAllowedMethod('booleanParam', [Map]) { Map m -> m + [type: 'boolean'] }
         helper.registerAllowedMethod('pipelineTriggers', [List], null)
         helper.registerAllowedMethod('cron', [String]) { String spec -> crons << spec }
-        helper.registerAllowedMethod('ws', [String, Closure]) { String d, Closure body -> body() }
+        helper.registerAllowedMethod('ws', [String, Closure]) { String d, Closure body -> workspaces << d; body() }
         helper.registerAllowedMethod('sh', [Map]) { Map m -> m.returnStdout ? SHA + '\n' : 0 }
         helper.registerAllowedMethod('slackSend', [Map]) { Map m -> slack << m }
 
@@ -157,6 +158,18 @@ class BuildMultiTest extends BasePipelineTest {
         script.call(revision: 'Piers')
         assert started['OSX-64'].params.Revision == 'master'
         assert started.containsKey('wasm')
+    }
+
+    @Test
+    void buildsInTheWorkspaceOfItsOwnJob() {
+        script.call()
+        script.call(revision: 'Piers')
+        binding.getVariable('env').JOB_BASE_NAME = 'BuildMulti-Piers-pipeline'
+        script.call(revision: 'Piers')
+        binding.getVariable('env').JOB_BASE_NAME = 'BuildMulti-Choice-pipeline'
+        script.call(choice: true)
+        assert workspaces == ['workspace/BuildMulti-All-pipeline', 'workspace/BuildMulti-All-pipeline',
+            'workspace/BuildMulti-Piers-pipeline', 'workspace/BuildMulti-Choice-pipeline']
     }
 
     @Test
