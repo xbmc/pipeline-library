@@ -111,3 +111,50 @@ void upload(String uploadFile, String publishPattern, String folder, String subD
     ]
   )
 }
+
+/**
+ * Rejects the keys of `given` that `validParams` doesn't list, naming the closest valid one.
+ */
+void validateParams(String caller, Map given, List validParams) {
+  // Named arguments are read by exact key with a per-key default, so a
+  // misspelled key is indistinguishable from an omitted one and silently
+  // falls back. Reject anything this step does not consume instead.
+  def unusedParams = given.keySet().findAll { !validParams.contains(it) }
+  if (unusedParams) {
+    // Suggest a near-miss by edit distance, so a dropped/transposed letter
+    // is caught too. Only suggest when one candidate is uniquely closest.
+    def editDistance = { String a, String b ->
+      if (a.isEmpty()) {
+        return b.length()
+      }
+      def prev = (0..b.length()).toList()
+      (1..a.length()).each { i ->
+        def cur = [i]
+        (1..b.length()).each { j ->
+          cur[j] = [prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1)].min()
+        }
+        prev = cur
+      }
+      prev[b.length()]
+    }
+    def messages = unusedParams.collect { key ->
+      // Stringify first: a non-String key (Integer, GString) would otherwise
+      // throw out of the closure and lose the message this whole check exists
+      // to produce. String.valueOf also tolerates a null key.
+      def name = String.valueOf(key)
+      // Compare case-insensitively so a lowercased key still gets the hint.
+      def ranked = validParams.collect { [candidate: it, distance: editDistance.call(name.toLowerCase(), it.toLowerCase())] }
+      def closest = ranked.min { it.distance }
+      def unique = closest.distance <= 2 && ranked.count { it.distance == closest.distance } == 1
+      // Suppress the hint when the key is already spelled correctly — a GString
+      // that spells a valid key reads "'platform' (did you mean 'platform'?)".
+      unique && closest.candidate != name ? "'${name}' (did you mean '${closest.candidate}'?)" : "'${name}'"
+    }
+    error "${caller}: unknown parameter ${messages.join(', ')}. Valid parameters: ${validParams.join(', ')}"
+  }
+}
+
+/** The workspace suffix of a release branch: one workspace per branch, as the freestyle jobs have. */
+String branchSuffix(String targetBranch) {
+  return ['Nexus', 'Omega', 'Piers'].contains(targetBranch) ? '_' + targetBranch : ''
+}

@@ -11,6 +11,7 @@ class BuildKodiTest extends BasePipelineTest {
     void setUp() {
         super.setUp()
         helper.registerAllowedMethod('error', [String]) { String message -> throw new IllegalArgumentException(message) }
+        binding.setVariable('kodiCommon', loadScript('vars/kodiCommon.groovy'))
         script = loadScript('vars/buildKodi.groovy')
     }
 
