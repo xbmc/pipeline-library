@@ -53,7 +53,6 @@ def call(Map config) {
             booleanParam(name: 'BUILD_BINARY_ADDONS', defaultValue: true, description: 'Whether binary addons should be built during or not.')
             string(name: 'ADDONS', defaultValue: defaultAddons, description: 'Which binary addons should be built.')
             booleanParam(name: 'RUN_TESTS', defaultValue: false, description: 'Turn this on if you want to build and run the xbmc unit tests based on  gtest. Only x86_64 runs them.')
-            string(name: 'PR', defaultValue: null, description: 'Pull Request to build. Overrides Revision, empty for normal build')
         }
 
         agent {

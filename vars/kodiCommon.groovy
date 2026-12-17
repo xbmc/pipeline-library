@@ -2,32 +2,13 @@
  * The stage bodies the Kodi build pipelines (buildKodi and the per-family ones) share.
  */
 
-/** Names the pull request to build, if any, and checks the revision out. */
+/** Names the pull request to build, if a trigger passed one, and checks the revision out. */
 void checkoutScm() {
   env.GITHUB_REPO = params.GITHUB_REPO.trim()
-
   if (env.ghprbPullId && env.ghprbPullId != 'null') {
     env.PULLID = env.ghprbPullId.trim()
-    echo "setting PULLID to ghprbPullId: ${env.PULLID}"
-  } else if (params.PR) {
-    env.PULLID = params.PR.trim()
-    echo "setting PULLID to params.PR: ${env.PULLID}"
   }
-  if (env.PULLID) {
-    env.Revision = "refs/remotes/${env.GITHUB_REPO}/pr/${env.PULLID}/merge"
-    echo "Building Pull Request: ${env.PULLID}, overriding Revision: ${env.Revision}"
-    env.PULLREFSPEC = "+refs/pull/${env.PULLID}/*:refs/remotes/origin/pr/${env.PULLID}/* +refs/pull/${env.PULLID}/*:refs/remotes/${env.GITHUB_REPO}/pr/${env.PULLID}/*"
-  }
-  echo "Building host: ${env.BUILD_HOST}  config: ${env.CONFIGURATION} revision: ${env.Revision} repo: ${env.GITHUB_REPO}"
-  checkout(
-    [$class: 'GitSCM', branches: [[name: "${env.Revision}"]],
-    browser: [$class: 'GithubWeb', repoUrl: "https://github.com/${env.GITHUB_REPO}/xbmc/"],
-      extensions: [[$class: 'CloneOption', noTags: false, reference: '$WORKSPACE/../kodi', shallow: false, timeout: 120],
-      [$class: 'CheckoutOption', timeout: 120], [$class: 'PruneStaleBranch']],
-      userRemoteConfigs: [[credentialsId: 'github-app-xbmc',
-        refspec: "+refs/heads/*:refs/remotes/origin/* +refs/heads/*:refs/remotes/${env.GITHUB_REPO}/* ${env.PULLREFSPEC}",
-        url: "https://github.com/${env.GITHUB_REPO}/xbmc.git"]]
-    ])
+  platformCommon.checkoutRevision(env.GITHUB_REPO, env.Revision, env.PULLID ?: null)
 }
 
 /** Sets BUILD_DEPENDS to 'no' if the depends of the last successful build match `verifyHash` and the tree's. */
@@ -175,7 +156,6 @@ void setEnvironment(Map config) {
   env.ADDONS = config.addons ?: params.ADDONS
   env.BUILD_BINARY_ADDONS = params.BUILD_BINARY_ADDONS
   env.PULLID = ''
-  env.PULLREFSPEC = ''
 }
 
 /** A parameter's value as a boolean: a calling job passes booleans as strings, and 'false' is true in Groovy. */

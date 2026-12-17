@@ -54,7 +54,8 @@ class BuildLinuxTest extends DeclarativePipelineTest {
             files[m.file.toString()]
         }
         helper.registerAllowedMethod('writeFile', [Map], null)
-        helper.registerAllowedMethod('checkout', [Map]) { Map m -> [:] }
+        helper.registerAllowedMethod('checkout', [Map]) { Map m -> [GIT_COMMIT: '0123456789abcdef'] }
+        helper.registerAllowedMethod('retry', [Integer, Closure]) { Integer n, Closure body -> body() }
         helper.registerAllowedMethod('archiveArtifacts', [Map]) { Map m -> archived << m }
         helper.registerAllowedMethod('fileExists', [String]) { String f -> f == 'gtestresults.xml' }
         helper.registerAllowedMethod('junit', [Map]) { Map m -> junit << m; [failCount: failures] }
@@ -90,7 +91,7 @@ class BuildLinuxTest extends DeclarativePipelineTest {
     void declaresOnlyTheParametersLinuxUses() {
         script.call(arch: 'x86_64')
         assert definitions*.name == ['Configuration', 'Revision', 'GITHUB_REPO', 'RENDERSYSTEM', 'BUILD_BINARY_ADDONS',
-                                     'ADDONS', 'RUN_TESTS', 'PR']
+                                     'ADDONS', 'RUN_TESTS']
         assert definitions.find { it.name == 'RENDERSYSTEM' }.choices == ['gles', 'gl']
         assert oneAtATime == 1
     }

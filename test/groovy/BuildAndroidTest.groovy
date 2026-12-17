@@ -55,7 +55,8 @@ class BuildAndroidTest extends DeclarativePipelineTest {
             files[m.file.toString()]
         }
         helper.registerAllowedMethod('writeFile', [Map], null)
-        helper.registerAllowedMethod('checkout', [Map]) { Map m -> [:] }
+        helper.registerAllowedMethod('checkout', [Map]) { Map m -> [GIT_COMMIT: '0123456789abcdef'] }
+        helper.registerAllowedMethod('retry', [Integer, Closure]) { Integer n, Closure body -> body() }
         helper.registerAllowedMethod('archiveArtifacts', [Map]) { Map m -> archived << m }
         helper.registerAllowedMethod('recordIssues', [Map]) { Map m -> issues << m }
         helper.registerAllowedMethod('clang', [], { -> 'clang' })
@@ -89,7 +90,7 @@ class BuildAndroidTest extends DeclarativePipelineTest {
     void declaresOnlyTheParametersAndroidUses() {
         script.call(arch: 'arm64')
         assert definitions*.name == ['Configuration', 'Revision', 'GITHUB_REPO', 'NDK', 'BUILD_BINARY_ADDONS',
-                                     'ADDONS', 'UPLOAD_RESULT', 'PR']
+                                     'ADDONS', 'UPLOAD_RESULT']
         assert oneAtATime == 1
     }
 
