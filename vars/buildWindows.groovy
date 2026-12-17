@@ -29,7 +29,7 @@ import groovy.transform.Field
             setup: 'project/Win32BuildSetup', uploadTo: 'windows/winarm64', packages: 'project/Win32BuildSetup/*Setup-*-arm64.exe',
             transfers: [[files: '*Setup-*', nightly: '*Setup-*-arm64.exe', test: '*Setup-*-arm64.*']]],
   'x64-uwp': [label: 'winUWP', upload: true, binaryAddons: true, runTests: true, uwp: true, gatedDepends: true,
-              mingwlibs: 'clean', setup: 'project/UWPBuildSetup', uploadTo: 'windows/uwp64', verbose: true,
+              mingwlibs: 'clean', setup: 'project/UWPBuildSetup', uploadTo: 'windows/uwp64',
               packages: 'project/UWPBuildSetup/*-x64.msix,project/UWPBuildSetup/*-x64.cer',
               transfers: [[files: '*-x64.msix', nightly: '*-x64.msix', test: '*-x64.msix'],
                           [files: '*-x64.appxsym', nightly: '*-x64.appxsym', test: '*-x64.appxsym'],
@@ -179,27 +179,12 @@ List buildSteps(Map p, boolean makeDepends) {
 
 /** Uploads the build to the nightlies on a timer build, otherwise to the test builds. */
 void uploadPackages(Map p, String revision) {
-  boolean nightly = env.BUILD_CAUSE == 'TIMERTRIGGER' || env.UPSTREAM_BUILD_CAUSE == 'TIMERTRIGGER'
+  boolean nightly = platformCommon.isNightly()
   List transfers = p.transfers.collect { Map t ->
     sshTransfer(sourceFiles: "${p.setup}/${t.files}", removePrefix: p.setup, remoteDirectory: 'upload', flatten: false,
         execTimeout: 120000, execCommand: moveCommand(t, p.uploadTo, revision, nightly))
   }
-  // As the freestyle upload: three tries, 30 seconds apart, and a failed upload doesn't fail the build
-  int attempt = 0
-  try {
-    retry(3) {
-      if (attempt++ > 0) {
-        sleep time: 30, unit: 'SECONDS'
-      }
-      sshPublisher(failOnError: true, publishers: [
-        sshPublisherDesc(configName: 'Mirrors', verbose: p.verbose ?: false, transfers: transfers),
-      ])
-    }
-  } catch (InterruptedException e) {
-    throw e
-  } catch (Exception e) {
-    echo "Upload failed: ${e.message}"
-  }
+  platformCommon.uploadToMirrors(transfers)
 }
 
 @NonCPS

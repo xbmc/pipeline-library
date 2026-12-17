@@ -55,3 +55,27 @@ void publishTests(String results) {
     currentBuild.result = 'FAILURE'
   }
 }
+
+/** Whether this is a timer build, which uploads to the nightlies. */
+boolean isNightly() {
+  return env.BUILD_CAUSE == 'TIMERTRIGGER' || env.UPSTREAM_BUILD_CAUSE == 'TIMERTRIGGER'
+}
+
+/** Sends the transfers to the mirrors as the freestyle jobs did: three tries, 30 seconds apart, and a failed upload doesn't fail the build. */
+void uploadToMirrors(List transfers) {
+  int attempt = 0
+  try {
+    retry(3) {
+      if (attempt++ > 0) {
+        sleep time: 30, unit: 'SECONDS'
+      }
+      sshPublisher(failOnError: true, publishers: [
+        sshPublisherDesc(configName: 'Mirrors', verbose: false, transfers: transfers),
+      ])
+    }
+  } catch (InterruptedException e) {
+    throw e
+  } catch (Exception e) {
+    echo "Upload failed: ${e.message}"
+  }
+}

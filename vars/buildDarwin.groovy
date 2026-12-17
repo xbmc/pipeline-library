@@ -256,7 +256,7 @@ void recordWarnings(Map p) {
 /** Uploads the packages to the nightlies on a timer build, otherwise to the test builds. */
 void uploadPackages(String packages, String moved, String folder, String revision) {
   String command
-  if (env.BUILD_CAUSE == 'TIMERTRIGGER' || env.UPSTREAM_BUILD_CAUSE == 'TIMERTRIGGER') {
+  if (platformCommon.isNightly()) {
     String nightly = "/var/www/downloads/nightlies/${folder}/${revision}"
     command = """if [ -f "${nightly}" ]; then rm -f "${nightly}"; fi
 mkdir -p "${nightly}"
@@ -264,23 +264,7 @@ mv upload/${moved} "${nightly}/\""""
   } else {
     command = "mv upload/${moved} /var/www/downloads/test-builds/${folder}/"
   }
-  // As the freestyle upload: three tries, 30 seconds apart, and a failed upload doesn't fail the build
-  int attempt = 0
-  try {
-    retry(3) {
-      if (attempt++ > 0) {
-        sleep time: 30, unit: 'SECONDS'
-      }
-      sshPublisher(failOnError: true, publishers: [
-        sshPublisherDesc(configName: 'Mirrors', verbose: false, transfers: [
-          sshTransfer(sourceFiles: packages, remoteDirectory: 'upload', flatten: true, execTimeout: 120000,
-              execCommand: command),
-        ]),
-      ])
-    }
-  } catch (InterruptedException e) {
-    throw e
-  } catch (Exception e) {
-    echo "Upload failed: ${e.message}"
-  }
+  platformCommon.uploadToMirrors([
+    sshTransfer(sourceFiles: packages, remoteDirectory: 'upload', flatten: true, execTimeout: 120000, execCommand: command),
+  ])
 }

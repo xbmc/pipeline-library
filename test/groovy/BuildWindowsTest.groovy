@@ -297,7 +297,7 @@ mv upload/*Setup-*-x86.exe "/var/www/downloads/nightlies/windows/win32/master/"'
         params.putAll([UPLOAD_RESULT: true, Revision: 'master'])
         script.call(platform: 'x64-uwp')
         Map desc = uploads[0].publishers[0]
-        assert desc.verbose
+        assert !desc.verbose
         assert desc.transfers*.sourceFiles == ['project/UWPBuildSetup/*-x64.msix', 'project/UWPBuildSetup/*-x64.appxsym',
             'project/UWPBuildSetup/*-x64.appx', 'project/UWPBuildSetup/*-x64.cer']
         assert desc.transfers*.removePrefix.every { it == 'project/UWPBuildSetup' }
