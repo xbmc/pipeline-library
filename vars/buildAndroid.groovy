@@ -86,6 +86,7 @@ def call(Map config) {
                     stage('Prepare') {
                         steps {
                             script {
+                                kodiCommon.setBuildThreads(config)
                                 env.BUILD_HOST = arch.host
                                 if (isNdk21(readFile(file: "${env.WORKSPACE}/tools/buildsteps/defaultenv"))) {
                                     ndkVer = '21.4.7075529'

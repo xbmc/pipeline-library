@@ -146,11 +146,19 @@ void validateParams(String caller, Map given, List validParams) {
 }
 
 /**
+ * Sets BUILDTHREADS to the pipeline's `buildthreads` argument (at most 64), else to the node's own
+ * BUILDTHREADS, else 64. Run it on the agent, where the node's environment is visible.
+ */
+void setBuildThreads(Map config) {
+  env.BUILDTHREADS = config.containsKey('buildthreads') ? (config.buildthreads <= 64 ? config.buildthreads : 64) :
+      (env.BUILDTHREADS ?: 64)
+}
+
+/**
  * Sets the environment every Kodi pipeline starts with. `config` is the pipeline's named arguments
- * (buildthreads, addons).
+ * (addons).
  */
 void setEnvironment(Map config) {
-  env.BUILDTHREADS = config.containsKey('buildthreads') && config.buildthreads <= 64 ? config.buildthreads : 64
   // The node has the workspace of the job already, and asking for that name again gives '<job>@2'.
   String suffix = platformCommon.workspaceSuffix(params.GITHUB_REPO ?: 'xbmc', params.Revision ?: 'master',
       env.ghprbGhRepository, env.ghprbTargetBranch)

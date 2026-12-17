@@ -67,6 +67,7 @@ def call(Map config = [:]) {
                     stage('Prepare') {
                         steps {
                             script {
+                                kodiCommon.setBuildThreads(config)
                                 env.BUILD_HOST = 'arm-webos-linux-gnueabi'
                                 env.CONFIGURATION = params.Configuration == 'Default' ? 'Release' : params.Configuration
                                 String toolchain = config.containsKey('toolchain_path') ? config.toolchain_path : '/usr'

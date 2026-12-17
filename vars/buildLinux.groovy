@@ -91,6 +91,7 @@ def call(Map config) {
                     stage('Prepare') {
                         steps {
                             script {
+                                kodiCommon.setBuildThreads(config)
                                 env.BUILD_HOST = host
                                 env.CONFIGEXTRA = "--with-toolchain=${toolChain} --with-rendersystem=${renderSystem}"
                                 verifyHash = "_${env.CONFIGURATION}_${renderSystem}"

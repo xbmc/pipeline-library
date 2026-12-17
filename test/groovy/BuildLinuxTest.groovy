@@ -262,4 +262,11 @@ class BuildLinuxTest extends DeclarativePipelineTest {
         script.call(arch: 'x86_64')
         assert stagesRun.last() == 'Tests'
     }
+
+    @Test
+    void buildsWithTheNodesThreadsUnlessTheCallSetsThem() {
+        binding.getVariable('env').BUILDTHREADS = '16'
+        script.call(arch: 'x86_64')
+        assert binding.getVariable('env').BUILDTHREADS == '16'
+    }
 }

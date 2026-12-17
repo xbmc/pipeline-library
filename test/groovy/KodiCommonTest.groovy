@@ -153,4 +153,27 @@ class KodiCommonTest extends BasePipelineTest {
         script.setEnvironment([:])
         assert binding.getVariable('env').CUSTOM_WORKSPACE == ''
     }
+
+    @Test
+    void takesTheThreadsFromTheCallOverTheNode() {
+        binding.getVariable('env').BUILDTHREADS = '16'
+        script.setBuildThreads([buildthreads: 8])
+        assert binding.getVariable('env').BUILDTHREADS == 8
+    }
+
+    @Test
+    void takesTheNodesThreadsWhenTheCallHasNone() {
+        binding.getVariable('env').BUILDTHREADS = '16'
+        script.setBuildThreads([:])
+        assert binding.getVariable('env').BUILDTHREADS == '16'
+    }
+
+    @Test
+    void usesAtMost64ThreadsFromTheCallAndDefaultsTo64() {
+        script.setBuildThreads([buildthreads: 128])
+        assert binding.getVariable('env').BUILDTHREADS == 64
+        binding.getVariable('env').remove('BUILDTHREADS')
+        script.setBuildThreads([:])
+        assert binding.getVariable('env').BUILDTHREADS == 64
+    }
 }
