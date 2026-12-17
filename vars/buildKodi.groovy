@@ -5,6 +5,9 @@ def call(Map buildParams = [:]) {
         'RUN_TESTS', 'qualityGateThreshold', 'FILTER_TESTS', 'cli_path'
     ]
     kodiCommon.validateParams('buildKodi', buildParams, validParams)
+    if (buildParams.platform == 'Wasm_wasm32') {
+        return buildWasm(buildParams.subMap(['image', 'binary_addons', 'buildthreads', 'addons', 'qualityGateThreshold']))
+    }
 
     // Platforms
     def platformsValid = [
@@ -15,7 +18,6 @@ def call(Map buildParams = [:]) {
         'Linux_arm64': 'aarch64-linux-gnu',
         'Linux_x86_64': 'x86_64-linux-gnu',
         'Ubuntu-ppa': 'linux-native',
-        'Wasm_wasm32': 'wasm32-unknown-emscripten',
         'Linux_webos': 'arm-webos-linux-gnueabi'
     ]
 
@@ -38,8 +40,7 @@ def call(Map buildParams = [:]) {
     def ndkPath = buildParams.containsKey('ndk_path') ? buildParams.ndk_path : "${sdkPath}/ndk"
 
     // Docker vars
-    def defaultImage = platform =~ /Linux/ ? 'kodi/jenkins/linux-arm:latest' :
-                       platform =~ /Wasm/ ? 'localhost/kodi/jenkins/wasm:latest' : 'kodi/jenkins/android-build:latest'
+    def defaultImage = platform =~ /Linux/ ? 'kodi/jenkins/linux-arm:latest' : 'kodi/jenkins/android-build:latest'
     def buildImage = buildParams.containsKey('image') ? buildParams.image : defaultImage
     def renderSystem = buildParams.containsKey('rendersystem') && renderSystemsValid.contains(buildParams.rendersystem) ? buildParams.rendersystem : params.RENDERSYSTEM
     def extraMount = platform =~ /Android/ ? "-v /home/jenkins/android-tools/signing:/home/jenkins/android-tools/signing:ro -v /home/jenkins/jenkins-root/workspace/${platform}/.gradle:/home/jenkins/.gradle:rw" : ''
@@ -56,9 +57,7 @@ def call(Map buildParams = [:]) {
     // branch does not replace the depends build of another.
     def targetBranch = env.ghprbTargetBranch ?: params.Revision
     def branchSuffix = kodiCommon.branchSuffix(targetBranch)
-    // Wasm needs a workspace of its own: without a suffix the container gets '<job>@2', and emscripten
-    // reads the '@' in its preload paths as a separator.
-    def platformSuffix = platform =~ /Linux/ ? platform.toLowerCase() + renderSystem : platform =~ /Wasm/ ? platform.toLowerCase() : ''
+    def platformSuffix = platform =~ /Linux/ ? platform.toLowerCase() + renderSystem : ''
     env.WORKSPACESUFFIX = platformSuffix + branchSuffix
     env.TARBALLS_DIR = '$WORKSPACE/../xbmc-tarballs'
     env.CONFIGURATION = params.Configuration == 'Release' ? 'Release' : 'Debug'
@@ -189,17 +188,6 @@ def call(Map buildParams = [:]) {
                                 verifyHash = "_${CONFIGURATION}_${renderSystem}"
                                 canUpload = false
                                 break
-                            case 'Wasm_wasm32':
-                                os = 'wasm'
-                                env.CONFIGURATION = params.Configuration == 'Default' ? 'Release' : params.Configuration
-                                env.Configuration = env.CONFIGURATION
-                                env.CONFIGEXTRA = "--with-platform=wasm --with-toolchain=\${EMSDK}"
-                                env.filename = 'wasm_packaging/**'
-                                uploadFileName = 'kodi-BUILDREV-wasm'
-                                uploadSubDir = uploadFolder == 'nightlies' ? "wasm/${Revision}" : 'wasm'
-                                emccVersion = sh(returnStdout: true, script: '$EMSDK/upstream/emscripten/emcc -dumpversion').trim()
-                                verifyHash = "_${CONFIGURATION}_${emccVersion}"
-                                break
                             case 'Linux_webos':
                                 os = 'linux'
                                 env.CONFIGURATION = params.Configuration == 'Default' ? 'Release' : params.Configuration
@@ -289,26 +277,6 @@ def call(Map buildParams = [:]) {
                         sh '[ -f $WORKSPACE/${filename}.aab ] && mv $WORKSPACE/${filename}.aab $WORKSPACE/${uploadFile}.aab || :'
                         publishPattern = "${uploadFile}.apk,${uploadFile}.aab"
                         archiveArtifacts artifacts: publishPattern, followSymlinks: false
-                    }
-                }
-            }
-
-            stage('Package wasm') {
-                when { equals expected: 'Wasm_wasm32', actual: platform }
-                steps {
-                    script {
-                        sh '''
-                            cd $WORKSPACE/build
-                            make -j$BUILDTHREADS package
-                        '''
-                        buildRev = sh(returnStdout: true, script: 'git show -s --abbrev=8  --pretty=format:"%cs_%h"').replace('-', '').replace('_', '-')
-                        tag = env.PULLID ? 'PR' + env.PULLID : env.Revision
-                        buildTag = "${buildRev}-${tag}".replace('/', '')
-                        publishPattern = filename.split(',').collect { "build/${it}" }.join(',')
-                        archiveArtifacts artifacts: publishPattern, followSymlinks: false
-                        env.uploadFile = "${uploadFileName.replace('BUILDREV', buildTag)}"
-                        sh "tar -C build --transform 's,^wasm_packaging,${uploadFile},' -czf ${uploadFile}.tar.gz wasm_packaging"
-                        publishPattern = "${uploadFile}.tar.gz"
                     }
                 }
             }

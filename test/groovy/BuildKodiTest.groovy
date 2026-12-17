@@ -72,4 +72,14 @@ class BuildKodiTest extends BasePipelineTest {
     void isNotNdk21WithoutADefault() {
         assert !script.isNdk21('DEFAULT_SDK_VERSION="30"')
     }
+
+    // Delegation
+
+    @Test
+    void passesWasmToBuildWasmWithTheOptionsItKnows() {
+        Map given
+        helper.registerAllowedMethod('buildWasm', [Map]) { Map m -> given = m }
+        script.call(platform: 'Wasm_wasm32', image: 'wasm:2', binary_addons: 'pvr.*', RUN_TESTS: 'true')
+        assert given == [image: 'wasm:2', binary_addons: 'pvr.*']
+    }
 }
