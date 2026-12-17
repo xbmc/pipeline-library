@@ -88,7 +88,7 @@ def call(Map config) {
                         }
                     }
 
-                    stage('Environment setup') {
+                    stage('Prepare') {
                         steps {
                             script {
                                 env.BUILD_HOST = host
@@ -101,19 +101,12 @@ def call(Map config) {
                                     env.CONFIGEXTRA += " --with-target-platform='${targetPlatforms.join(' ')}'"
                                     verifyHash += "_${targetPlatforms.join('-')}"
                                 }
-                            }
-                        }
-                    }
-
-                    stage('Check depends') {
-                        steps {
-                            script {
                                 kodiCommon.checkDepends(verifyHash)
                             }
                         }
                     }
 
-                    stage('Build depends') {
+                    stage('Depends') {
                         when { expression { return env.BUILD_DEPENDS == 'yes' } }
                         steps {
                             script {
@@ -122,7 +115,7 @@ def call(Map config) {
                         }
                     }
 
-                    stage('Build binary addons') {
+                    stage('Binary addons') {
                         when { expression { return kodiCommon.isTrue(params.BUILD_BINARY_ADDONS) } }
                         steps {
                             script {
@@ -131,7 +124,7 @@ def call(Map config) {
                         }
                     }
 
-                    stage('Build kodi') {
+                    stage('Build') {
                         steps {
                             script {
                                 kodiCommon.compileKodi()
@@ -139,7 +132,7 @@ def call(Map config) {
                         }
                     }
 
-                    stage('Run tests') {
+                    stage('Tests') {
                         when { expression { return env.RUN_TESTS == 'true' && allowTests } }
                         steps {
                             sh '''

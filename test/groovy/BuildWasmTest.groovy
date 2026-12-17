@@ -25,6 +25,7 @@ class BuildWasmTest extends DeclarativePipelineTest {
     @BeforeEach
     void setUp() {
         super.setUp()
+        helper.registerAllowedMethod('stage', [String, Closure]) { String n, Closure c -> stagesRun << n; c() }
         binding.setVariable('kodiCommon', loadScript('vars/kodiCommon.groovy'))
         def common = loadScript('vars/platformCommon.groovy')
         common.metaClass.addonStatusBadge = { a, b -> badges << [a, b] }
@@ -200,5 +201,12 @@ class BuildWasmTest extends DeclarativePipelineTest {
         assert issues[0].qualityGates == [[threshold: 3, type: 'TOTAL', criticality: 'FAILURE']]
         assert issues[0].filters == ['include:xbmc/.*', 'exclude:.*/tools/depends/.*']
         assert badges == [['/ws/cmake/addons/.success', '/ws/cmake/addons/.failure']]
+    }
+
+    @Test
+    void runsTheStagesInTheUnifiedOrder() {
+        params.UPLOAD_RESULT = true
+        script.call()
+        assert stagesRun == ['Container', 'Checkout', 'Prepare', 'Depends', 'Binary addons', 'Build', 'Package', 'Upload']
     }
 }
