@@ -10,8 +10,8 @@
 import groovy.transform.Field
 
 /*
- * `mac` platforms run STEPS with the signing credentials and have tests; the others run their single
- * `step`. `packages` are archived and uploaded, and `moved` is how the upload's command names them
+ * `mac` platforms run STEPS with the signing credentials and have tests; the others run EMBEDDED_STEPS
+ * without either. `packages` are archived and uploaded, and `moved` is how the upload's command names them
  * on the mirror. `upload` is UPLOAD_RESULT's default.
  */
 @Field final Map PLATFORMS = [
@@ -24,34 +24,33 @@ import groovy.transform.Field
   'ios': [label: 'ios-aarch64', upload: true, qualityGate: 11,
           packages: 'tools/darwin/packaging/*ios/*-ios64.deb,tools/darwin/packaging/*ios/*-ios64.ipa',
           moved: '*-ios64.{deb,ipa}', uploadTo: 'darwin/ios-arm64', symbols: 'tools/darwin/packaging/*ios/*_symbols.txz',
-          sdks: ['Default', '26.2', '18.0', '17.4', '17.2', '16.2', '14.4'],
-          step: '''. $WORKSPACE/tools/buildsteps/ios/prepare-depends && \\
-. $WORKSPACE/tools/buildsteps/ios/configure-depends && \\
-. $WORKSPACE/tools/buildsteps/ios/make-depends && \\
-. $WORKSPACE/tools/buildsteps/ios/prepare-xbmc && \\
-. $WORKSPACE/tools/buildsteps/ios/configure-xbmc && \\
-. $WORKSPACE/tools/buildsteps/ios/make-xbmc && \\
-. $WORKSPACE/tools/buildsteps/ios/package'''],
+          sdks: ['Default', '26.2', '18.0', '17.4', '17.2', '16.2', '14.4']],
   'tvos': [label: 'tvos-aarch64', upload: false,
            packages: 'tools/darwin/packaging/tvos/*tvos*.deb', moved: '*tvos*.deb', uploadTo: 'darwin/tvos',
            sdks: ['Default', '26.2', '18.0', '17.4', '17.2', '16.1', '14.3'],
-           step: '''. $WORKSPACE/tools/buildsteps/tvos/prepare-depends && \\
-. $WORKSPACE/tools/buildsteps/tvos/configure-depends && \\
-. $WORKSPACE/tools/buildsteps/tvos/make-depends && \\
-. $WORKSPACE/tools/buildsteps/tvos/prepare-xbmc && \\
-([ ! -f $WORKSPACE/tools/buildsteps/tvos/configure-xbmc ] || . $WORKSPACE/tools/buildsteps/tvos/configure-xbmc) && \\
-. $WORKSPACE/tools/buildsteps/tvos/make-xbmc && \\
-. $WORKSPACE/tools/buildsteps/tvos/package'''],
+           configure: '([ ! -f $WORKSPACE/tools/buildsteps/@DIR@/configure-xbmc ] || . $WORKSPACE/tools/buildsteps/@DIR@/configure-xbmc)'],
 ]
 @Field final List MAC_XCODES = ['Default', 'Xcode_26.0.1.app', 'Xcode_16.0.app', 'Xcode_15.2.app', 'Xcode_14.2.app']
 @Field final List EMBEDDED_XCODES = ['Default', 'Xcode-26.3.0.app', 'Xcode_16.0.app', 'Xcode_15.3.app', 'Xcode_15.2.app',
     'Xcode_14.2.app', 'Xcode12.4.app']
 
-// The Mac jobs' shell steps, with @DIR@ for the buildsteps folder and @ARCH@ for the dmg's architecture
-@Field final List STEPS = [
+// The shell steps of each stage, with @DIR@ for the buildsteps folder and @ARCH@ for the dmg's architecture.
+// iOS and tvOS run the same steps unsigned, and without tests.
+@Field final Map EMBEDDED_STEPS = [
+  Prepare: ['. $WORKSPACE/tools/buildsteps/@DIR@/prepare-depends'],
+  Depends: ['. $WORKSPACE/tools/buildsteps/@DIR@/configure-depends', '. $WORKSPACE/tools/buildsteps/@DIR@/make-depends'],
+  Build: ['. $WORKSPACE/tools/buildsteps/@DIR@/prepare-xbmc', '@CONFIGURE@', '. $WORKSPACE/tools/buildsteps/@DIR@/make-xbmc'],
+  Package: ['. $WORKSPACE/tools/buildsteps/@DIR@/package'],
+]
+@Field final Map STEPS = [
+Prepare: [
   '. $WORKSPACE/tools/buildsteps/@DIR@/prepare-depends',
+],
+Depends: [
   '. $WORKSPACE/tools/buildsteps/@DIR@/configure-depends',
   '. $WORKSPACE/tools/buildsteps/@DIR@/make-depends',
+],
+Build: [
   '''#will evaluate ${BUILD_BINARY_ADDONS} internally
 . $WORKSPACE/tools/buildsteps/@DIR@/prepare-xbmc''',
   '''loadEnvScript="$WORKSPACE/tools/buildsteps/@DIR@/load-env"
@@ -112,6 +111,8 @@ then
 fi
 . $WORKSPACE/tools/buildsteps/@DIR@/configure-xbmc''',
   '. $WORKSPACE/tools/buildsteps/@DIR@/make-xbmc',
+],
+Package: [
   '''if ! /bin/sh -xe -c '. $WORKSPACE/tools/buildsteps/@DIR@/package'
 then
   set -- $WORKSPACE/build/tools/darwin/packaging/osx/*.dmg
@@ -126,10 +127,10 @@ then
   UPLOAD_FILENAME=kodi-$(getBuildRevDateStr)-@ARCH@.dmg
   mv "$1" $WORKSPACE/tools/darwin/packaging/osx/$UPLOAD_FILENAME
 fi''',
-  '''if [ "${RUN_TESTS}" == "true" ]
-then
-. $WORKSPACE/tools/buildsteps/@DIR@/run-tests
-fi''',
+],
+Tests: [
+  '. $WORKSPACE/tools/buildsteps/@DIR@/run-tests',
+],
 ]
 
 def call(Map config) {
@@ -189,27 +190,39 @@ def call(Map config) {
           }
         }
       }
+      stage('Prepare') {
+        steps {
+          script {
+            runStage(p, dir, upload, 'Prepare')
+          }
+        }
+      }
+      stage('Depends') {
+        steps {
+          script {
+            runStage(p, dir, upload, 'Depends')
+          }
+        }
+      }
       stage('Build') {
         steps {
           script {
-            if (p.mac) {
-              withCredentials([
-                certificate(credentialsId: 'macos-dev-cert', keystoreVariable: 'DEV_CERT_PATH',
-                    passwordVariable: 'DEV_CERT_PASSWORD'),
-                usernamePassword(credentialsId: 'macOS-keychain-codesigning', usernameVariable: 'KEYCHAIN_CODESIGN_NAME',
-                    passwordVariable: 'KEYCHAIN_CODESIGN_PASSWORD'),
-                file(credentialsId: 'macos-notarytool-key', variable: 'NOTARYTOOL_PRIVATE_KEY'),
-              ]) {
-                // The package step keeps a dmg that failed to package only if it isn't uploaded
-                withEnv(["UPLOAD_RESULT=${upload}"]) {
-                  for (String step : STEPS) {
-                    sh step.replace('@DIR@', dir).replace('@ARCH@', p.arch)
-                  }
-                }
-              }
-            } else {
-              sh p.step
-            }
+            runStage(p, dir, upload, 'Build')
+          }
+        }
+      }
+      stage('Package') {
+        steps {
+          script {
+            runStage(p, dir, upload, 'Package')
+          }
+        }
+      }
+      stage('Tests') {
+        when { expression { return p.mac && params.RUN_TESTS?.toString() == 'true' } }
+        steps {
+          script {
+            runStage(p, dir, upload, 'Tests')
           }
         }
       }
@@ -220,6 +233,29 @@ def call(Map config) {
           publishResults(p, revision, upload)
         }
       }
+    }
+  }
+}
+
+/** Runs a stage's shell steps, with the signing credentials on the Macs. */
+void runStage(Map p, String dir, boolean upload, String stage) {
+  List steps = (p.mac ? STEPS : EMBEDDED_STEPS)[stage].collect {
+    it.replace('@CONFIGURE@', p.configure ?: '. $WORKSPACE/tools/buildsteps/@DIR@/configure-xbmc').replace('@DIR@', dir)
+        .replace('@ARCH@', p.arch ?: '')
+  }
+  if (!p.mac) {
+    steps.each { sh it }
+    return
+  }
+  withCredentials([
+    certificate(credentialsId: 'macos-dev-cert', keystoreVariable: 'DEV_CERT_PATH', passwordVariable: 'DEV_CERT_PASSWORD'),
+    usernamePassword(credentialsId: 'macOS-keychain-codesigning', usernameVariable: 'KEYCHAIN_CODESIGN_NAME',
+        passwordVariable: 'KEYCHAIN_CODESIGN_PASSWORD'),
+    file(credentialsId: 'macos-notarytool-key', variable: 'NOTARYTOOL_PRIVATE_KEY'),
+  ]) {
+    // The package step keeps a dmg that failed to package only if it isn't uploaded
+    withEnv(["UPLOAD_RESULT=${upload}"]) {
+      steps.each { sh it }
     }
   }
 }
