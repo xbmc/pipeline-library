@@ -1,0 +1,8 @@
+// Loaded by the webos-docker job
+library 'buildKodi@master'
+buildWebos(
+    image: 'localhost/kodi/jenkins/webos-arm:1.4',
+    binary_addons: 'peripheral.joystick inputstream.* pvr.*',
+    // gcc 16 exposes 22 core deprecation warnings
+    qualityGateThreshold: 50,
+)
