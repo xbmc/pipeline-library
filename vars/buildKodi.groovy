@@ -5,6 +5,11 @@ def call(Map buildParams = [:]) {
         'RUN_TESTS', 'qualityGateThreshold', 'FILTER_TESTS', 'cli_path'
     ]
     kodiCommon.validateParams('buildKodi', buildParams, validParams)
+    if (buildParams.platform?.startsWith('Android_')) {
+        return buildAndroid([arch: buildParams.platform - 'Android_'] +
+            buildParams.subMap(['image', 'binary_addons', 'buildthreads', 'addons', 'qualityGateThreshold', 'ndk_version',
+                                'sdk_path', 'ndk_path']))
+    }
     if (buildParams.platform == 'Linux_webos') {
         return buildWebos(buildParams.subMap(['image', 'binary_addons', 'buildthreads', 'addons', 'qualityGateThreshold',
                                               'toolchain_path', 'cli_path']))
@@ -15,9 +20,6 @@ def call(Map buildParams = [:]) {
 
     // Platforms
     def platformsValid = [
-        'Android_arm': 'arm-linux-androideabi',
-        'Android_arm64': 'aarch64-linux-android',
-        'Android_x86': 'i686-linux-android',
         'Linux_arm': 'arm-linux-gnueabihf',
         'Linux_arm64': 'aarch64-linux-gnu',
         'Linux_x86_64': 'x86_64-linux-gnu',
@@ -35,18 +37,10 @@ def call(Map buildParams = [:]) {
         platform =~ /Linux/ ? renderSystemsValid : 'ignored'
     def toolChain = buildParams.containsKey('toolchain_path') ? buildParams.toolchain_path : '/usr'
 
-    // Android
-    def ndksValid = ['28.2.13676358', '27.2.12479018', '26.2.11394342', '21.4.7075529']
-    def ndkChoices = platform =~ /Android/ ? ndksValid : 'ignored'
-    def ndkVer = env.NDK_VERSION ?: (buildParams.containsKey('ndk_version') ? buildParams.ndk_version : params.NDK)
-    def sdkPath = buildParams.containsKey('sdk_path') ? buildParams.sdk_path : '/home/jenkins/android-tools/android-sdk-linux'
-    def ndkPath = buildParams.containsKey('ndk_path') ? buildParams.ndk_path : "${sdkPath}/ndk"
-
     // Docker vars
-    def defaultImage = platform =~ /Linux/ ? 'kodi/jenkins/linux-arm:latest' : 'kodi/jenkins/android-build:latest'
+    def defaultImage = 'kodi/jenkins/linux-arm:latest'
     def buildImage = buildParams.containsKey('image') ? buildParams.image : defaultImage
     def renderSystem = buildParams.containsKey('rendersystem') && renderSystemsValid.contains(buildParams.rendersystem) ? buildParams.rendersystem : params.RENDERSYSTEM
-    def extraMount = platform =~ /Android/ ? "-v /home/jenkins/android-tools/signing:/home/jenkins/android-tools/signing:ro -v /home/jenkins/jenkins-root/workspace/${platform}/.gradle:/home/jenkins/.gradle:rw" : ''
     def ccacheDir = '.ccache' + platform
 
     def uploadArtifact = (env.UPLOAD_RESULT == true || env.UPLOAD_RESULT == 'true' || env.UPLOAD_RESULT == 'True') ? true : params.UPLOAD_RESULT
@@ -106,7 +100,6 @@ def call(Map buildParams = [:]) {
             string(name: 'GITHUB_REPO', defaultValue: 'xbmc', description: 'The repository/fork to build from. (e.x. the name of the github user).')
             choice(name: 'PLATFORM', choices: platformChoices, description: 'Platform to build for')
             choice(name: 'RENDERSYSTEM', choices: renderSystemChoices, description: 'Linux only: Render system to build for')
-            choice(name: 'NDK', choices: ndkChoices, description: 'Android only: android NDK')
             booleanParam(name: 'BUILD_BINARY_ADDONS', defaultValue: true, description: 'Whether binary addons should be built during or not.')
             string(name: 'ADDONS', defaultValue: defaultAddons, description: 'Which binary addons should be built.')
             booleanParam(name: 'RUN_TESTS', defaultValue: false, description: 'Turn this on if you want to build and run the xbmc unit tests based on  gtest.')
@@ -121,7 +114,7 @@ def call(Map buildParams = [:]) {
                 args '--init ' +
                     '--userns=keep-id ' +
                     '-v /home/jenkins/jenkins-root/workspace/' + ccacheDir + ':/home/jenkins/.ccache:rw ' +
-                    '-v /home/jenkins/jenkins-root/workspace/xbmc-tarballs:/home/jenkins/jenkins-root/workspace/xbmc-tarballs:rw ' + extraMount
+                    '-v /home/jenkins/jenkins-root/workspace/xbmc-tarballs:/home/jenkins/jenkins-root/workspace/xbmc-tarballs:rw '
                 customWorkspace "workspace/${JOB_BASE_NAME}${WORKSPACESUFFIX}"
             }
         }
@@ -139,38 +132,7 @@ def call(Map buildParams = [:]) {
                 steps {
                     script {
                         env.BUILD_HOST = platformsValid[platform]
-                        defenv = readFile(file: "${WORKSPACE}/tools/buildsteps/defaultenv")
-                        if (isNdk21(defenv)) {
-                            ndkVer = '21.4.7075529'
-                        }
                         switch (platform) {
-                            case 'Android_arm':
-                                os = 'android'
-                                env.CONFIGURATION = params.Configuration == 'Default' ? 'Release' : params.Configuration
-                                env.CONFIGEXTRA = "-with-sdk-path=${sdkPath} --with-ndk-path=${ndkPath}/${ndkVer}"
-                                env.filename = 'kodiapp-armeabi-v7a-' + env.CONFIGURATION.toLowerCase()
-                                uploadFileName = 'kodi-BUILDREV-armeabi-v7a'
-                                uploadSubDir = uploadFolder == 'nightlies' ? "android/arm/${Revision}" : 'android/arm'
-                                verifyHash = "_${CONFIGURATION}_${sdkPath}_${ndkVer}"
-                                break
-                            case 'Android_arm64':
-                                os = 'android'
-                                env.CONFIGURATION = params.Configuration == 'Default' ? 'Release' : params.Configuration
-                                env.CONFIGEXTRA = "-with-sdk-path=${sdkPath} --with-ndk-path=${ndkPath}/${ndkVer}"
-                                env.filename = 'kodiapp-arm64-v8a-' + env.CONFIGURATION.toLowerCase()
-                                uploadFileName = 'kodi-BUILDREV-arm64-v8a'
-                                uploadSubDir = uploadFolder == 'nightlies' ? "android/arm64-v8a/${Revision}" : 'android/arm64-v8a'
-                                verifyHash = "_${CONFIGURATION}_${sdkPath}_${ndkVer}"
-                                break
-                            case 'Android_x86':
-                                os = 'android'
-                                env.CONFIGURATION = params.Configuration == 'Default' ? 'Release' : params.Configuration
-                                env.CONFIGEXTRA = "-with-sdk-path=${sdkPath} --with-ndk-path=${ndkPath}/${ndkVer}"
-                                env.filename = 'kodiapp-x86-' + env.CONFIGURATION.toLowerCase()
-                                uploadFileName = 'kodi-BUILDREV-x86'
-                                uploadSubDir = uploadFolder == 'nightlies' ? "android/x86/${Revision}" : 'android/x86'
-                                verifyHash = "_${CONFIGURATION}_${sdkPath}_${ndkVer}"
-                                break
                             case 'Linux_x86_64':
                                 os = 'linux'
                                 env.CONFIGEXTRA = "--with-toolchain=${toolChain} --with-rendersystem=${renderSystem}"
@@ -244,31 +206,6 @@ def call(Map buildParams = [:]) {
                         cd $WORKSPACE/build;GTEST_OUTPUT="xml:$WORKSPACE/gtestresults.xml" make coverage
                       fi
                     '''
-                }
-            }
-
-            stage('Package android') {
-                when { equals expected: 'android', actual: os  }
-                steps {
-                    withCredentials([string(credentialsId: 'androidSigningKeyPassword', variable: 'SIGNING_KEY')]) {
-                        sh '''
-                          cd $WORKSPACE/build
-                          export KODI_ANDROID_KEY_ALIAS=kodirelease KODI_ANDROID_KEY_PASSWORD=$SIGNING_KEY
-                          export KODI_ANDROID_STORE_PASSWORD=$SIGNING_KEY KODI_ANDROID_STORE_FILE=/home/jenkins/android-tools/signing/kodi-release.keystore
-                          export GRADLE_OPTS="-Dorg.gradle.daemon=false"
-                          make -j$BUILDTHREADS apk
-                        '''
-                    }
-                    script {
-                        buildRev = sh(returnStdout: true, script: 'git show -s --abbrev=8  --pretty=format:"%cs_%h"').replace('-', '').replace('_', '-')
-                        tag = env.PULLID ? 'PR' + env.PULLID : env.Revision
-                        buildTag = "${buildRev}-${tag}"
-                        env.uploadFile = uploadFileName.replace('BUILDREV', buildTag)
-                        sh '[ -f $WORKSPACE/${filename}.apk ] && mv $WORKSPACE/${filename}.apk $WORKSPACE/${uploadFile}.apk || echo "Kodi APK not found!"'
-                        sh '[ -f $WORKSPACE/${filename}.aab ] && mv $WORKSPACE/${filename}.aab $WORKSPACE/${uploadFile}.aab || :'
-                        publishPattern = "${uploadFile}.apk,${uploadFile}.aab"
-                        archiveArtifacts artifacts: publishPattern, followSymlinks: false
-                    }
                 }
             }
 
