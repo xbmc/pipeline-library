@@ -84,6 +84,13 @@ fi
         steps {
           sh BASH + STEPS + 'run-tests'
         }
+        post {
+          always {
+            script {
+              platformCommon.publishTests('gtestresults.xml')
+            }
+          }
+        }
       }
     }
     post {
@@ -96,9 +103,8 @@ fi
   }
 }
 
-/** The freestyle job's publishers: test results for every build, the warnings recorder only if it hasn't failed. */
+/** The freestyle job's warnings recorder, which only runs if the build hasn't failed. */
 void publishResults() {
-  platformCommon.publishTests('gtestresults.xml')
   if (currentBuild.currentResult in ['SUCCESS', 'UNSTABLE']) {
     recordIssues tools: [clang()], filters: [includeFile('xbmc/.*'), excludeFile('.*/tools/depends/.*')],
         qualityGates: [[threshold: 2, type: 'TOTAL', criticality: 'FAILURE']]

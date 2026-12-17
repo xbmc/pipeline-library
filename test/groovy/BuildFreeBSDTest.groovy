@@ -113,6 +113,7 @@ class BuildFreeBSDTest extends DeclarativePipelineTest {
     @Test
     void publishesTestResultsAndGatesWarnings() {
         testResults = true
+        params.RUN_TESTS = true
         script.call()
         assert junit == [[testResults: 'gtestresults.xml', checksName: 'Tests']]
         assert issues.size() == 1
@@ -124,18 +125,24 @@ class BuildFreeBSDTest extends DeclarativePipelineTest {
     void failsTheBuildWithoutWarningsWhenATestFailed() {
         testResults = true
         failures = 3
+        params.RUN_TESTS = true
         script.call()
         assert binding.getVariable('currentBuild').result == 'FAILURE'
         assert issues.isEmpty()
     }
 
     @Test
-    void publishesTestResultsButNotWarningsWhenTheBuildFailed() {
-        testResults = true
+    void doesNotGateWarningsWhenTheBuildFailed() {
         binding.getVariable('currentBuild').currentResult = 'FAILURE'
         script.publishResults()
-        assert junit.size() == 1
         assert issues.isEmpty()
+    }
+
+    @Test
+    void publishesNoTestResultsWhenTheTestsAreNotRun() {
+        testResults = true
+        script.call()
+        assert junit.isEmpty()
     }
 
     @Test
