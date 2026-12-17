@@ -90,4 +90,12 @@ class BuildKodiTest extends BasePipelineTest {
         script.call(platform: 'Linux_webos', image: 'webos:2', cli_path: '/cli', toolchain_path: '/tc', RUN_TESTS: 'true')
         assert given == [image: 'webos:2', cli_path: '/cli', toolchain_path: '/tc']
     }
+
+    @Test
+    void passesAndroidToBuildAndroidWithItsArchitecture() {
+        Map given
+        helper.registerAllowedMethod('buildAndroid', [Map]) { Map m -> given = m }
+        script.call(platform: 'Android_arm64', buildthreads: 64, qualityGateThreshold: 6, ndk_version: '21', RUN_TESTS: 'true')
+        assert given == [arch: 'arm64', buildthreads: 64, qualityGateThreshold: 6, ndk_version: '21']
+    }
 }
