@@ -31,7 +31,7 @@ def call(Map config) {
     String sdkPath = config.containsKey('sdk_path') ? config.sdk_path : '/home/jenkins/android-tools/android-sdk-linux'
     String ndkPath = config.containsKey('ndk_path') ? config.ndk_path : "${sdkPath}/ndk"
 
-    kodiCommon.setEnvironment(config)
+    kodiCommon.setWorkspace()
 
     String verifyHash = ''
     String uploadSubDir = ''
@@ -86,7 +86,7 @@ def call(Map config) {
                     stage('Prepare') {
                         steps {
                             script {
-                                kodiCommon.setBuildThreads(config)
+                                kodiCommon.prepare(config)
                                 env.BUILD_HOST = arch.host
                                 if (isNdk21(readFile(file: "${env.WORKSPACE}/tools/buildsteps/defaultenv"))) {
                                     ndkVer = '21.4.7075529'

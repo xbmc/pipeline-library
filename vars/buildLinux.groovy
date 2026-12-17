@@ -34,9 +34,7 @@ def call(Map config) {
     def qualityGateThreshold = config.containsKey('qualityGateThreshold') ? config.qualityGateThreshold : 1
     boolean allowTests = config.arch == 'x86_64'
 
-    kodiCommon.setEnvironment(config)
-    env.RUN_TESTS = config.containsKey('RUN_TESTS') ? config.RUN_TESTS : params.RUN_TESTS
-    env.FILTER_TESTS = config.containsKey('FILTER_TESTS') ? '--gtest_filter=' + config.FILTER_TESTS : ''
+    kodiCommon.setWorkspace()
 
     String verifyHash = ''
 
@@ -91,7 +89,10 @@ def call(Map config) {
                     stage('Prepare') {
                         steps {
                             script {
-                                kodiCommon.setBuildThreads(config)
+                                kodiCommon.prepare(config)
+                                env.CONFIGURATION = params.Configuration == 'Release' ? 'Release' : 'Debug'
+                                env.RUN_TESTS = config.containsKey('RUN_TESTS') ? config.RUN_TESTS : params.RUN_TESTS
+                                env.FILTER_TESTS = config.containsKey('FILTER_TESTS') ? '--gtest_filter=' + config.FILTER_TESTS : ''
                                 env.BUILD_HOST = host
                                 env.CONFIGEXTRA = "--with-toolchain=${toolChain} --with-rendersystem=${renderSystem}"
                                 verifyHash = "_${env.CONFIGURATION}_${renderSystem}"

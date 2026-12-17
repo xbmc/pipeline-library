@@ -14,7 +14,7 @@ def call(Map config = [:]) {
     def uploadArtifact = kodiCommon.uploadRequested()
     String uploadFolder = platformCommon.isNightly() ? 'nightlies' : 'test-builds'
 
-    kodiCommon.setEnvironment(config)
+    kodiCommon.setWorkspace()
 
     String verifyHash = ''
     String uploadSubDir = ''
@@ -67,7 +67,7 @@ def call(Map config = [:]) {
                     stage('Prepare') {
                         steps {
                             script {
-                                kodiCommon.setBuildThreads(config)
+                                kodiCommon.prepare(config)
                                 env.BUILD_HOST = 'arm-webos-linux-gnueabi'
                                 env.CONFIGURATION = params.Configuration == 'Default' ? 'Release' : params.Configuration
                                 String toolchain = config.containsKey('toolchain_path') ? config.toolchain_path : '/usr'

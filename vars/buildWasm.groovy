@@ -14,7 +14,7 @@ def call(Map config = [:]) {
     def uploadArtifact = kodiCommon.uploadRequested()
     String uploadFolder = platformCommon.isNightly() ? 'nightlies' : 'test-builds'
 
-    kodiCommon.setEnvironment(config)
+    kodiCommon.setWorkspace()
 
     String verifyHash = ''
     String uploadSubDir = ''
@@ -67,7 +67,7 @@ def call(Map config = [:]) {
                     stage('Prepare') {
                         steps {
                             script {
-                                kodiCommon.setBuildThreads(config)
+                                kodiCommon.prepare(config)
                                 env.BUILD_HOST = 'wasm32-unknown-emscripten'
                                 env.CONFIGURATION = params.Configuration == 'Default' ? 'Release' : params.Configuration
                                 env.Configuration = env.CONFIGURATION
