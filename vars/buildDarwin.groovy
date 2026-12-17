@@ -8,7 +8,6 @@
  */
 
 import groovy.transform.Field
-import hudson.plugins.throttleconcurrents.ThrottleJobProperty
 
 /*
  * `mac` platforms run STEPS with the signing credentials and have tests; the others run their single
@@ -47,7 +46,6 @@ import hudson.plugins.throttleconcurrents.ThrottleJobProperty
 @Field final List MAC_XCODES = ['Default', 'Xcode_26.0.1.app', 'Xcode_16.0.app', 'Xcode_15.2.app', 'Xcode_14.2.app']
 @Field final List EMBEDDED_XCODES = ['Default', 'Xcode-26.3.0.app', 'Xcode_16.0.app', 'Xcode_15.3.app', 'Xcode_15.2.app',
     'Xcode_14.2.app', 'Xcode12.4.app']
-@Field final List RELEASE_BRANCHES = ['Nexus', 'Omega', 'Piers']
 
 // The Mac jobs' shell steps, with @DIR@ for the buildsteps folder and @ARCH@ for the dmg's architecture
 @Field final List STEPS = [
@@ -146,21 +144,23 @@ def call(Map config) {
   // A job that hasn't declared its parameters yet gets them as strings
   boolean upload = params.UPLOAD_RESULT == null ? p.upload : params.UPLOAD_RESULT.toString() == 'true'
   String pullId = env.ghprbPullId && env.ghprbPullId != 'null' ? env.ghprbPullId : null
-  String suffix = workspaceSuffix(repo, revision, env.ghprbGhRepository, env.ghprbTargetBranch)
+  String suffix = platformCommon.workspaceSuffix(repo, revision, env.ghprbGhRepository, env.ghprbTargetBranch)
   // The node's default workspace is workspace/<job>; asking for it again gives <job>@2
   String workspace = suffix ? "workspace/${env.JOB_BASE_NAME}${suffix}" : ''
   String addons = p.mac ? '^peripheral\\.joystick$' : 'all'
   List xcodes = p.mac ? MAC_XCODES : EMBEDDED_XCODES
 
-  // One build of each job per agent, as the freestyle jobs' throttle has
-  String category = "darwin/${dir}"
-  addThrottleCategory(category)
-
   pipeline {
-    agent none
+    agent {
+      node {
+        label p.label
+        customWorkspace workspace
+      }
+    }
     options {
       skipDefaultCheckout()
-      buildDiscarder(logRotator(daysToKeepStr: '2', artifactNumToKeepStr: '50'))
+      disableConcurrentBuilds()
+      buildDiscarder(logRotator(daysToKeepStr: '7', numToKeepStr: '35', artifactNumToKeepStr: '20'))
       ansiColor('xterm')
     }
     parameters {
@@ -171,69 +171,53 @@ def call(Map config) {
           description: 'The repository/fork to build from. (e.g. the name of the github user).')
       choice(name: 'SDK_VERSION', choices: p.sdks,
           description: 'Default is decided by the in tree build scripts (see tools/buildsteps/defaultenv). SDK has to be installed on the node')
-      booleanParam(name: 'UPLOAD_RESULT', defaultValue: p.upload,
-          description: 'Whether the resulting builds should be uploaded to test-builds')
-      booleanParam(name: 'RUN_TESTS', defaultValue: p.mac ?: false,
-          description: 'Turn this on if you want to build and run the xbmc unit tests based on gtest.')
       booleanParam(name: 'BUILD_BINARY_ADDONS', defaultValue: true, description: 'Whether binary addons should be built or not.')
       string(name: 'ADDONS', defaultValue: addons, trim: true, description: 'Which binary addons should be built.')
+      booleanParam(name: 'RUN_TESTS', defaultValue: p.mac ?: false,
+          description: 'Turn this on if you want to build and run the xbmc unit tests based on gtest.')
+      booleanParam(name: 'UPLOAD_RESULT', defaultValue: p.upload,
+          description: 'Whether the resulting builds should be uploaded to test-builds')
       choice(name: 'XCODE_APP', choices: xcodes,
           description: 'Whether to use a specific xcode for building. Default comes from defaultenv (source tree).')
     }
     stages {
-      // The throttle is an option of a stage so that it is taken before the stage's agent is
-      stage('macOS') {
-        options {
-          throttle([category])
-        }
-        agent {
-          node {
-            label p.label
-            customWorkspace workspace
+      stage('Checkout') {
+        steps {
+          script {
+            Map scm = platformCommon.checkoutRevision(repo, revision, pullId)
+            env.GIT_COMMIT = scm.GIT_COMMIT
           }
         }
-        stages {
-          stage('Checkout') {
-            steps {
-              script {
-                // The freestyle jobs' SCM checkout retry count of 4: five attempts
-                Map scm = retry(5) { checkoutRevision(repo, revision, pullId) }
-                currentBuild.displayName = "${repo}-${revision}-${scm.GIT_COMMIT.take(7)}-#${env.BUILD_NUMBER}"
-                env.GIT_COMMIT = scm.GIT_COMMIT
-              }
-            }
-          }
-          stage('Build') {
-            steps {
-              script {
-                if (p.mac) {
-                  withCredentials([
-                    certificate(credentialsId: 'macos-dev-cert', keystoreVariable: 'DEV_CERT_PATH',
-                        passwordVariable: 'DEV_CERT_PASSWORD'),
-                    usernamePassword(credentialsId: 'macOS-keychain-codesigning', usernameVariable: 'KEYCHAIN_CODESIGN_NAME',
-                        passwordVariable: 'KEYCHAIN_CODESIGN_PASSWORD'),
-                    file(credentialsId: 'macos-notarytool-key', variable: 'NOTARYTOOL_PRIVATE_KEY'),
-                  ]) {
-                    // The package step keeps a dmg that failed to package only if it isn't uploaded
-                    withEnv(["UPLOAD_RESULT=${upload}"]) {
-                      for (String step : STEPS) {
-                        sh step.replace('@DIR@', dir).replace('@ARCH@', p.arch)
-                      }
-                    }
+      }
+      stage('Build') {
+        steps {
+          script {
+            if (p.mac) {
+              withCredentials([
+                certificate(credentialsId: 'macos-dev-cert', keystoreVariable: 'DEV_CERT_PATH',
+                    passwordVariable: 'DEV_CERT_PASSWORD'),
+                usernamePassword(credentialsId: 'macOS-keychain-codesigning', usernameVariable: 'KEYCHAIN_CODESIGN_NAME',
+                    passwordVariable: 'KEYCHAIN_CODESIGN_PASSWORD'),
+                file(credentialsId: 'macos-notarytool-key', variable: 'NOTARYTOOL_PRIVATE_KEY'),
+              ]) {
+                // The package step keeps a dmg that failed to package only if it isn't uploaded
+                withEnv(["UPLOAD_RESULT=${upload}"]) {
+                  for (String step : STEPS) {
+                    sh step.replace('@DIR@', dir).replace('@ARCH@', p.arch)
                   }
-                } else {
-                  sh p.step
                 }
               }
+            } else {
+              sh p.step
             }
           }
         }
-        post {
-          always {
-            script {
-              publishResults(p, revision, upload)
-            }
-          }
+      }
+    }
+    post {
+      always {
+        script {
+          publishResults(p, revision, upload)
         }
       }
     }
@@ -242,11 +226,8 @@ def call(Map config) {
 
 /** The freestyle jobs' publishers: the tests, the packages, the addon badge, the upload and the warnings. */
 void publishResults(Map p, String revision, boolean upload) {
+  platformCommon.publishTests('gtestresults.xml')
   boolean built = currentBuild.currentResult in ['SUCCESS', 'UNSTABLE']
-  if (fileExists('gtestresults.xml')) {
-    junit testResults: 'gtestresults.xml', checksName: 'Tests'
-    archiveArtifacts artifacts: 'gtestresults.xml', allowEmptyArchive: true
-  }
   // A missing package fails a build that hasn't already failed
   archiveArtifacts artifacts: p.packages, allowEmptyArchive: !built
   if (p.symbols) {
@@ -262,23 +243,6 @@ void publishResults(Map p, String revision, boolean upload) {
   }
 }
 
-Map checkoutRevision(String repo, String revision, String pullId) {
-  String refspec = "+refs/heads/*:refs/remotes/origin/* +refs/heads/*:refs/remotes/${repo}/*"
-  if (pullId) {
-    refspec += " +refs/pull/${pullId}/*:refs/remotes/origin/pr/${pullId}/* +refs/pull/${pullId}/*:refs/remotes/${repo}/pr/${pullId}/*"
-  }
-  return checkout([$class: 'GitSCM',
-    branches: [[name: revision]],
-    browser: [$class: 'GithubWeb', repoUrl: "https://github.com/${repo}/xbmc/"],
-    userRemoteConfigs: [[url: "https://github.com/${repo}/xbmc.git", credentialsId: 'github-app-xbmc', refspec: refspec]],
-    extensions: [
-      [$class: 'CloneOption', shallow: false, noTags: false, reference: "${env.WORKSPACE}/../kodi", timeout: 40, depth: 0,
-       honorRefspec: true],
-      [$class: 'CheckoutOption', timeout: 20],
-      [$class: 'PruneStaleBranch'],
-    ]])
-}
-
 void recordWarnings(Map p) {
   List filters = p.mac ? [includeFile('xbmc/.*')] : [excludeCategory('-Wshorten-64-to-32'), includeFile('xbmc/.*')]
   if (p.qualityGate) {
@@ -292,7 +256,7 @@ void recordWarnings(Map p) {
 /** Uploads the packages to the nightlies on a timer build, otherwise to the test builds. */
 void uploadPackages(String packages, String moved, String folder, String revision) {
   String command
-  if (env.BUILD_CAUSE == 'TIMERTRIGGER' || env.UPSTREAM_BUILD_CAUSE == 'TIMERTRIGGER') {
+  if (platformCommon.isNightly()) {
     String nightly = "/var/www/downloads/nightlies/${folder}/${revision}"
     command = """if [ -f "${nightly}" ]; then rm -f "${nightly}"; fi
 mkdir -p "${nightly}"
@@ -300,44 +264,7 @@ mv upload/${moved} "${nightly}/\""""
   } else {
     command = "mv upload/${moved} /var/www/downloads/test-builds/${folder}/"
   }
-  // As the freestyle upload: three tries, 30 seconds apart, and a failed upload doesn't fail the build
-  int attempt = 0
-  try {
-    retry(3) {
-      if (attempt++ > 0) {
-        sleep time: 30, unit: 'SECONDS'
-      }
-      sshPublisher(failOnError: true, publishers: [
-        sshPublisherDesc(configName: 'Mirrors', verbose: false, transfers: [
-          sshTransfer(sourceFiles: packages, remoteDirectory: 'upload', flatten: true, execTimeout: 120000,
-              execCommand: command),
-        ]),
-      ])
-    }
-  } catch (InterruptedException e) {
-    throw e
-  } catch (Exception e) {
-    echo "Upload failed: ${e.message}"
-  }
-}
-
-/** A workspace of its own for each release branch of xbmc's own repository, or a PR to one. */
-@NonCPS
-String workspaceSuffix(String repo, String revision, String ghRepository, String targetBranch) {
-  if (repo == 'xbmc' && revision in RELEASE_BRANCHES) {
-    return '_' + revision
-  }
-  if (ghRepository == 'xbmc/xbmc' && targetBranch in RELEASE_BRANCHES) {
-    return '_' + targetBranch
-  }
-  return ''
-}
-
-@NonCPS
-void addThrottleCategory(String name) {
-  ThrottleJobProperty.DescriptorImpl descriptor = ThrottleJobProperty.fetchDescriptor()
-  if (descriptor.getCategories().every { it.getCategoryName() != name }) {
-    descriptor.getCategories().add(new ThrottleJobProperty.ThrottleCategory(name, 1, 0, null))
-    descriptor.save()
-  }
+  platformCommon.uploadToMirrors([
+    sshTransfer(sourceFiles: packages, remoteDirectory: 'upload', flatten: true, execTimeout: 120000, execCommand: command),
+  ])
 }

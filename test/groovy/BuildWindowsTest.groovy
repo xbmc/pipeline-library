@@ -12,11 +12,10 @@ class BuildWindowsTest extends DeclarativePipelineTest {
     List checkouts = []
     List retries = []
     List workspaces = []
-    List throttles = []
-    List categories = []
+    int oneAtATime = 0
+    def common
     List environments = []
     List archived = []
-    List xunit = []
     List junit = []
     List uploads = []
     List sleeps = []
@@ -31,6 +30,9 @@ class BuildWindowsTest extends DeclarativePipelineTest {
     @BeforeEach
     void setUp() {
         super.setUp()
+        TrackedBuild.install(binding)
+        common = loadScript('vars/platformCommon.groovy')
+        binding.setVariable('platformCommon', common)
         binding.getVariable('env').putAll([JOB_BASE_NAME: 'WIN-64-pipeline', BUILD_NUMBER: '7', WORKSPACE: 'C:/ws',
             BUILD_TAG: 'jenkins-WIN-64-pipeline-7'])
         binding.getVariable('currentBuild').currentResult = 'SUCCESS'
@@ -45,7 +47,7 @@ class BuildWindowsTest extends DeclarativePipelineTest {
         ParametersDeclaration.metaClass.string = { Map m -> definitions << m + [type: 'string'] }
         ParametersDeclaration.metaClass.booleanParam = { Map m -> definitions << m + [type: 'boolean'] }
         AgentDeclaration.metaClass.customWorkspace = { String w -> workspaces << w }
-        helper.registerAllowedMethod('throttle', [List]) { List c -> throttles << c }
+        helper.registerAllowedMethod('disableConcurrentBuilds', [], { -> oneAtATime++ })
         helper.registerAllowedMethod('retry', [Integer, Closure]) { Integer n, Closure body ->
             retries << n
             for (int i = 1; ; i++) {
@@ -70,15 +72,7 @@ class BuildWindowsTest extends DeclarativePipelineTest {
         }
         helper.registerAllowedMethod('fileExists', [String]) { String f -> f in existing }
         helper.registerAllowedMethod('archiveArtifacts', [Map]) { Map m -> archived << m }
-        helper.registerAllowedMethod('failed', [Map]) { Map m -> m }
-        helper.registerAllowedMethod('GoogleTest', [Map]) { Map m -> m }
-        helper.registerAllowedMethod('xunit', [Map]) { Map m ->
-            xunit << m
-            if (testsFail) {
-                binding.getVariable('currentBuild').currentResult = 'FAILURE'
-            }
-        }
-        helper.registerAllowedMethod('junit', [Map]) { Map m -> junit << m }
+        helper.registerAllowedMethod('junit', [Map]) { Map m -> junit << m; [failCount: testsFail ? 2 : 0] }
         helper.registerAllowedMethod('sshTransfer', [Map]) { Map m -> m }
         helper.registerAllowedMethod('sshPublisherDesc', [Map]) { Map m -> m }
         helper.registerAllowedMethod('sshPublisher', [Map]) { Map m ->
@@ -90,7 +84,6 @@ class BuildWindowsTest extends DeclarativePipelineTest {
         helper.registerAllowedMethod('sleep', [Map]) { Map m -> sleeps << "${m.time} ${m.unit}".toString() }
 
         script = loadScript('vars/buildWindows.groovy')
-        script.metaClass.addThrottleCategory = { String name, int perNode, int total -> categories << [name, perNode, total] }
     }
 
     @AfterEach
@@ -149,18 +142,17 @@ class BuildWindowsTest extends DeclarativePipelineTest {
         script.call(platform: 'x64')
         assert definitions.collect { [it.name, it.type, it.defaultValue, it.trim] } == [
             ['Configuration', 'choice', null, null], ['Revision', 'string', 'master', true],
-            ['UPLOAD_RESULT', 'boolean', true, null], ['GITHUB_REPO', 'string', 'xbmc', false],
-            ['RUN_TESTS', 'boolean', true, null], ['BUILD_BINARY_ADDONS', 'boolean', true, null],
-            ['ADDONS', 'string', '^peripheral\\.joystick$', true]]
-        assert definitions[0].choices == ['Default', 'Release', 'Debug']
-        assert discarder == [daysToKeepStr: '2', artifactNumToKeepStr: '15']
+            ['GITHUB_REPO', 'string', 'xbmc', null], ['BUILD_BINARY_ADDONS', 'boolean', true, null],
+            ['ADDONS', 'string', '^peripheral\\.joystick$', true], ['RUN_TESTS', 'boolean', true, null],
+            ['UPLOAD_RESULT', 'boolean', true, null]]
+        assert definitions[0].choices == ['Default', 'Debug', 'Release']
+        assert discarder == [daysToKeepStr: '7', numToKeepStr: '35', artifactNumToKeepStr: '20']
     }
 
     @Test
-    void buildsOneAtATimeOnEachAgentAndTwoInAll() {
+    void buildsOneAtATime() {
         script.call(platform: 'win32')
-        assert categories == [['windows/win32', 1, 2]]
-        assert throttles == [['windows/win32']]
+        assert oneAtATime == 1
         assert nodes() == ['win32 && upload']
     }
 
@@ -169,7 +161,7 @@ class BuildWindowsTest extends DeclarativePipelineTest {
         ['x64', 'win32', 'arm64', 'x64-uwp'].each { script.call(platform: it) }
         assert retries.findAll { it == 5 } == [5, 5, 5, 5]
         assert checkouts*.extensions.every { it == [
-            [$class: 'CloneOption', shallow: false, noTags: false, reference: '', timeout: 60, depth: 0, honorRefspec: true],
+            [$class: 'CloneOption', shallow: false, noTags: false, reference: 'C:/ws/../kodi', timeout: 60, depth: 0, honorRefspec: true],
             [$class: 'CheckoutOption', timeout: 20], [$class: 'PruneStaleBranch']] }
     }
 
@@ -188,10 +180,9 @@ class BuildWindowsTest extends DeclarativePipelineTest {
         existing << 'kodi-build.x64/gtestresults.xml'
         params.putAll([UPLOAD_RESULT: true, Revision: 'master'])
         script.call(platform: 'x64')
-        assert archived == [[artifacts: 'kodi-build.x64/gtestresults.xml'],
+        assert archived == [[artifacts: 'kodi-build.x64/gtestresults.xml', allowEmptyArchive: true],
             [artifacts: 'project/Win32BuildSetup/*Setup-*-x64.exe', allowEmptyArchive: false]]
-        assert xunit[0].thresholds == [[failureThreshold: '0', failureNewThreshold: '0']]
-        assert xunit[0].tools[0].pattern == '**/kodi-build.x64/gtestresults.xml'
+        assert junit == [[testResults: 'kodi-build.x64/gtestresults.xml', checksName: 'Tests']]
         assert badges == [['C:/ws/cmake/addons/.success', 'C:/ws/cmake/addons/.failure']]
         Map desc = uploads[0].publishers[0]
         assert desc.configName == 'Mirrors'
@@ -238,7 +229,8 @@ mv upload/*Setup-*-x86.exe "/var/www/downloads/nightlies/windows/win32/master/"'
         existing << 'kodi-build.x64/gtestresults.xml'
         testsFail = true
         script.call(platform: 'x64')
-        assert xunit.size() == 1
+        assert junit.size() == 1
+        assert binding.getVariable('currentBuild').result == 'FAILURE'
         assert uploads.isEmpty()
         assert badges.size() == 1
     }
@@ -272,7 +264,7 @@ mv upload/*Setup-*-x86.exe "/var/www/downloads/nightlies/windows/win32/master/"'
         assert definitions.find { it.name == 'RUN_TESTS' }.defaultValue == false
         assert definitions.find { it.name == 'UPLOAD_RESULT' }.defaultValue == false
         assert definitions.find { it.name == 'BUILD_BINARY_ADDONS' }.defaultValue == false
-        assert discarder == [numToKeepStr: '10', artifactNumToKeepStr: '15']
+        assert discarder == [daysToKeepStr: '7', numToKeepStr: '35', artifactNumToKeepStr: '20']
         assert workspaces == ['workspace/WIN-64-pipeline_Omega']
     }
 
@@ -288,7 +280,7 @@ mv upload/*Setup-*-x86.exe "/var/www/downloads/nightlies/windows/win32/master/"'
         Map addons = definitions.find { it.name == 'ADDONS' }
         assert addons.defaultValue == '*'
         assert definitions*.name.contains('RUN_TESTS')
-        assert xunit.isEmpty()
+        assert junit.isEmpty()
     }
 
     @Test
@@ -305,7 +297,7 @@ mv upload/*Setup-*-x86.exe "/var/www/downloads/nightlies/windows/win32/master/"'
         params.putAll([UPLOAD_RESULT: true, Revision: 'master'])
         script.call(platform: 'x64-uwp')
         Map desc = uploads[0].publishers[0]
-        assert desc.verbose
+        assert !desc.verbose
         assert desc.transfers*.sourceFiles == ['project/UWPBuildSetup/*-x64.msix', 'project/UWPBuildSetup/*-x64.appxsym',
             'project/UWPBuildSetup/*-x64.appx', 'project/UWPBuildSetup/*-x64.cer']
         assert desc.transfers*.removePrefix.every { it == 'project/UWPBuildSetup' }

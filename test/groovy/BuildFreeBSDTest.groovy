@@ -7,11 +7,14 @@ import org.junit.jupiter.api.Test
 
 class BuildFreeBSDTest extends DeclarativePipelineTest {
     def script
+    def common
     Map params = [:]
     List scripts = []
+    int oneAtATime = 0
     List checkouts = []
     List workspaces = []
     List junit = []
+    int failures = 0
     List issues = []
     Map discarder
     List definitions = []
@@ -21,7 +24,10 @@ class BuildFreeBSDTest extends DeclarativePipelineTest {
     @BeforeEach
     void setUp() {
         super.setUp()
-        binding.getVariable('env').putAll([JOB_BASE_NAME: 'FreeBSD-pipeline', BUILD_NUMBER: '7'])
+        TrackedBuild.install(binding)
+        common = loadScript('vars/platformCommon.groovy')
+        binding.setVariable('platformCommon', common)
+        binding.getVariable('env').putAll([JOB_BASE_NAME: 'FreeBSD-pipeline', BUILD_NUMBER: '7', WORKSPACE: '/ws'])
         binding.setVariable('params', params)
 
         // The library's declarative pipeline doesn't call these for us: record what it declares
@@ -31,6 +37,7 @@ class BuildFreeBSDTest extends DeclarativePipelineTest {
         AgentDeclaration.metaClass.customWorkspace = { String w -> workspaces << w }
 
         helper.registerAllowedMethod('buildDiscarder', [Object], null)
+        helper.registerAllowedMethod('disableConcurrentBuilds', [], { -> oneAtATime++ })
         helper.registerAllowedMethod('logRotator', [Map]) { Map m -> discarder = m }
         helper.registerAllowedMethod('retry', [Integer, Closure]) { Integer n, Closure body -> body() }
         helper.registerAllowedMethod('checkout', [Map]) { Map m -> checkouts << m; [GIT_COMMIT: '0123456789abcdef'] }
@@ -41,7 +48,7 @@ class BuildFreeBSDTest extends DeclarativePipelineTest {
             }
         }
         helper.registerAllowedMethod('fileExists', [String]) { String f -> f == 'gtestresults.xml' && testResults }
-        helper.registerAllowedMethod('junit', [Map]) { Map m -> junit << m }
+        helper.registerAllowedMethod('junit', [Map]) { Map m -> junit << m; [failCount: failures] }
         helper.registerAllowedMethod('archiveArtifacts', [Map], null)
         helper.registerAllowedMethod('clang', [], { -> 'clang' })
         helper.registerAllowedMethod('includeFile', [String]) { String f -> "include:${f}".toString() }
@@ -70,10 +77,10 @@ class BuildFreeBSDTest extends DeclarativePipelineTest {
     void declaresTheFreestyleJobsParameters() {
         script.call()
         assert definitions.collect { [it.name, it.type, it.defaultValue] } == [
-            ['Configuration', 'choice', null], ['Revision', 'string', 'master'], ['UPLOAD_RESULT', 'boolean', false],
-            ['GITHUB_REPO', 'string', 'xbmc'], ['RUN_TESTS', 'boolean', true], ['BUILD_BINARY_ADDONS', 'boolean', false],
-            ['ADDONS', 'string', 'all']]
-        assert discarder == [numToKeepStr: '10', artifactNumToKeepStr: '15']
+            ['Configuration', 'choice', null], ['Revision', 'string', 'master'], ['GITHUB_REPO', 'string', 'xbmc'],
+            ['BUILD_BINARY_ADDONS', 'boolean', false], ['ADDONS', 'string', 'all'], ['RUN_TESTS', 'boolean', true],
+            ['UPLOAD_RESULT', 'boolean', false]]
+        assert discarder == [daysToKeepStr: '7', numToKeepStr: '35', artifactNumToKeepStr: '20']
     }
 
     @Test
@@ -83,6 +90,8 @@ class BuildFreeBSDTest extends DeclarativePipelineTest {
         assert checkouts[0].branches == [[name: 'my-branch']]
         assert checkouts[0].userRemoteConfigs[0].url == 'https://github.com/lrusak/xbmc.git'
         assert binding.getVariable('currentBuild').displayName == 'lrusak-my-branch-0123456-#7'
+        assert checkouts[0].extensions[0].subMap(['reference', 'timeout', 'honorRefspec']) ==
+            [reference: '/ws/../kodi', timeout: 60, honorRefspec: true]
         // An empty custom workspace leaves the node's own workspace in use
         assert workspaces == ['']
     }
@@ -91,8 +100,10 @@ class BuildFreeBSDTest extends DeclarativePipelineTest {
     void buildsReleaseBranchesInTheirOwnWorkspace() {
         params.putAll([GITHUB_REPO: 'xbmc', Revision: 'Omega'])
         script.call()
-        assert workspaces == ['workspace/FreeBSD-pipeline-Omega']
-        assert script.workspaceSuffix('lrusak', 'Omega') == ''
+        assert workspaces == ['workspace/FreeBSD-pipeline_Omega']
+        assert common.workspaceSuffix('lrusak', 'Omega', null, null) == ''
+        assert common.workspaceSuffix('xbmc', 'PR1', 'xbmc/xbmc', 'Piers') == '_Piers'
+        assert common.workspaceSuffix('xbmc', 'PR1', 'xbmc/xbmc', 'master') == ''
     }
 
     @Test
@@ -106,12 +117,27 @@ class BuildFreeBSDTest extends DeclarativePipelineTest {
     }
 
     @Test
+    void failsTheBuildWithoutWarningsWhenATestFailed() {
+        testResults = true
+        failures = 3
+        script.call()
+        assert binding.getVariable('currentBuild').result == 'FAILURE'
+        assert issues.isEmpty()
+    }
+
+    @Test
     void publishesTestResultsButNotWarningsWhenTheBuildFailed() {
         testResults = true
         binding.getVariable('currentBuild').currentResult = 'FAILURE'
         script.publishResults()
         assert junit.size() == 1
         assert issues.isEmpty()
+    }
+
+    @Test
+    void buildsOneAtATime() {
+        script.call()
+        assert oneAtATime == 1
     }
 
     @Test

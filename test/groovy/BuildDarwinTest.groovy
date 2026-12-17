@@ -11,12 +11,13 @@ class BuildDarwinTest extends DeclarativePipelineTest {
     List scripts = []
     List checkouts = []
     List workspaces = []
-    List throttles = []
-    List categories = []
+    int oneAtATime = 0
+    def common
     List credentials = []
     List environments = []
     List archived = []
     List junit = []
+    int failures = 0
     List issues = []
     List uploads = []
     List sleeps = []
@@ -30,6 +31,9 @@ class BuildDarwinTest extends DeclarativePipelineTest {
     @BeforeEach
     void setUp() {
         super.setUp()
+        TrackedBuild.install(binding)
+        common = loadScript('vars/platformCommon.groovy')
+        binding.setVariable('platformCommon', common)
         binding.getVariable('env').putAll([JOB_BASE_NAME: 'OSX-64-pipeline', BUILD_NUMBER: '7', WORKSPACE: '/ws'])
         helper.registerAllowedMethod('excludeCategory', [String]) { String c -> "exclude:${c}".toString() }
         binding.setVariable('params', params)
@@ -43,7 +47,7 @@ class BuildDarwinTest extends DeclarativePipelineTest {
         ParametersDeclaration.metaClass.string = { Map m -> definitions << m + [type: 'string'] }
         ParametersDeclaration.metaClass.booleanParam = { Map m -> definitions << m + [type: 'boolean'] }
         AgentDeclaration.metaClass.customWorkspace = { String w -> workspaces << w }
-        helper.registerAllowedMethod('throttle', [List]) { List c -> throttles << c }
+        helper.registerAllowedMethod('disableConcurrentBuilds', [], { -> oneAtATime++ })
         helper.registerAllowedMethod('ansiColor', [String], null)
         helper.registerAllowedMethod('retry', [Integer, Closure]) { Integer n, Closure body ->
             for (int i = 1; ; i++) {
@@ -71,7 +75,7 @@ class BuildDarwinTest extends DeclarativePipelineTest {
             }
         }
         helper.registerAllowedMethod('fileExists', [String]) { String f -> f == 'gtestresults.xml' && testResults }
-        helper.registerAllowedMethod('junit', [Map]) { Map m -> junit << m }
+        helper.registerAllowedMethod('junit', [Map]) { Map m -> junit << m; [failCount: failures] }
         helper.registerAllowedMethod('archiveArtifacts', [Map]) { Map m -> archived << m }
         helper.registerAllowedMethod('clang', [], { -> 'clang' })
         helper.registerAllowedMethod('includeFile', [String]) { String f -> "include:${f}".toString() }
@@ -87,7 +91,6 @@ class BuildDarwinTest extends DeclarativePipelineTest {
         helper.registerAllowedMethod('sleep', [Map]) { Map m -> sleeps << "${m.time} ${m.unit}".toString() }
 
         script = loadScript('vars/buildDarwin.groovy')
-        script.metaClass.addThrottleCategory = { String name -> categories << name }
     }
 
     @AfterEach
@@ -155,21 +158,20 @@ class BuildDarwinTest extends DeclarativePipelineTest {
         script.call(platform: 'osx-arm64')
         assert definitions.collect { [it.name, it.type, it.defaultValue] } == [
             ['Configuration', 'choice', null], ['Revision', 'string', 'master'], ['GITHUB_REPO', 'string', 'xbmc'],
-            ['SDK_VERSION', 'choice', null], ['UPLOAD_RESULT', 'boolean', true], ['RUN_TESTS', 'boolean', true],
-            ['BUILD_BINARY_ADDONS', 'boolean', true], ['ADDONS', 'string', '^peripheral\\.joystick$'],
-            ['XCODE_APP', 'choice', null]]
+            ['SDK_VERSION', 'choice', null], ['BUILD_BINARY_ADDONS', 'boolean', true],
+            ['ADDONS', 'string', '^peripheral\\.joystick$'], ['RUN_TESTS', 'boolean', true],
+            ['UPLOAD_RESULT', 'boolean', true], ['XCODE_APP', 'choice', null]]
         assert definitions[3].choices == ['Default', '26.0', '15.0', '14.2', '13.1']
         definitions.clear()
         script.call(platform: 'osx64')
         assert definitions[3].choices == ['Default', '26.0', '15.0', '14.2', '13.1']
-        assert discarder == [daysToKeepStr: '2', artifactNumToKeepStr: '50']
+        assert discarder == [daysToKeepStr: '7', numToKeepStr: '35', artifactNumToKeepStr: '20']
     }
 
     @Test
-    void buildsOneAtATimeOnEachAgent() {
+    void buildsOneAtATime() {
         script.call(platform: 'osx64')
-        assert categories == ['darwin/osx64']
-        assert throttles == [['darwin/osx64']]
+        assert oneAtATime == 1
     }
 
     @Test
@@ -196,7 +198,7 @@ class BuildDarwinTest extends DeclarativePipelineTest {
         assert !checkouts[0].userRemoteConfigs[0].refspec.contains('refs/pull')
         assert workspaces == ['workspace/OSX-64-pipeline_Piers']
         assert checkouts[0].extensions[0].reference == '/ws/../kodi'
-        assert script.workspaceSuffix('lrusak', 'Piers', null, null) == ''
+        assert common.workspaceSuffix('lrusak', 'Piers', null, null) == ''
     }
 
     @Test
@@ -240,6 +242,16 @@ class BuildDarwinTest extends DeclarativePipelineTest {
             '''if [ -f "/var/www/downloads/nightlies/osx/x86_64/master" ]; then rm -f "/var/www/downloads/nightlies/osx/x86_64/master"; fi
 mkdir -p "/var/www/downloads/nightlies/osx/x86_64/master"
 mv upload/*x86_64.dmg "/var/www/downloads/nightlies/osx/x86_64/master/"'''
+    }
+
+    @Test
+    void failsTheBuildAndDoesNotUploadWhenATestFailed() {
+        testResults = true
+        failures = 1
+        script.call(platform: 'osx64')
+        assert binding.getVariable('currentBuild').result == 'FAILURE'
+        assert uploads.isEmpty()
+        assert issues.isEmpty()
     }
 
     @Test
