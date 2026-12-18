@@ -47,7 +47,7 @@ def call(Map config) {
         parameters {
             choice(name: 'Configuration', choices: ['Default', 'Debug', 'Release'], description: 'build type')
             string(name: 'Revision', defaultValue: 'master', description: 'master')
-            string(name: 'GITHUB_REPO', defaultValue: 'xbmc', description: 'The repository/fork to build from. (e.x. the name of the github user).')
+            string(name: 'GITHUB_REPO', defaultValue: 'xbmc', description: 'The repository/fork to build from. (e.g. the name of the GitHub user).')
             choice(name: 'NDK', choices: NDKS, description: 'Android only: android NDK')
             booleanParam(name: 'BUILD_BINARY_ADDONS', defaultValue: true, description: 'Whether binary addons should be built during or not.')
             string(name: 'ADDONS', defaultValue: defaultAddons, description: 'Which binary addons should be built.')
