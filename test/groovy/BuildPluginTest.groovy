@@ -15,24 +15,27 @@ class BuildPluginTest extends BasePipelineTest {
     List categories
     def triggers
     List slack
+    List parameterDefinitions
 
     @BeforeEach
     void setUp() {
         super.setUp()
         binding.getVariable('env').putAll([JOB_NAME: 'binary-addons/audiodecoder.example/Q', BUILD_NUMBER: '3',
             BUILD_URL: 'https://jenkins/addon/3/'])
-        binding.setVariable('params', [deployPlatforms: 'android-armv7,android-aarch64'])
+        binding.setVariable('params', [:])
 
         tasks = null
         categories = []
         triggers = null
         slack = []
+        parameterDefinitions = null
         helper.registerAllowedMethod('disableResume', [], null)
         helper.registerAllowedMethod('durabilityHint', [String], null)
         helper.registerAllowedMethod('cron', [String]) { String spec -> [cron: spec] }
         helper.registerAllowedMethod('pipelineTriggers', [List]) { t -> triggers = t }
         helper.registerAllowedMethod('pipelineTriggers', [Object]) { t -> triggers = t }
-        helper.registerAllowedMethod('parameters', [List], null)
+        helper.registerAllowedMethod('parameters', [List]) { List d -> parameterDefinitions = d }
+        helper.registerAllowedMethod('booleanParam', [Map]) { Map m -> m }
         helper.registerAllowedMethod('parallel', [Map]) { Map t -> tasks = t.keySet().findAll { it != 'failFast' } as List }
         helper.registerAllowedMethod('slackSend', [Map]) { Map m -> slack << m }
 
@@ -40,7 +43,6 @@ class BuildPluginTest extends BasePipelineTest {
         THROTTLE_JOB_PROPERTY.metaClass.static.fetchDescriptor = { -> descriptor }
 
         script = loadScript('vars/buildPlugin.groovy')
-        script.metaClass.extendedChoice = { name, choices, defaultChoice, desc -> null }
     }
 
     @AfterEach
@@ -108,6 +110,14 @@ class BuildPluginTest extends BasePipelineTest {
         assert nodes == ['docker-android || docker-linux', 'osx-x86_64']
         assert images == ['kodi/jenkins/android-build:latest']
         assert env.size() == 1 && 'BUILDTHREADS=6' in env[0] && 'NDK_VERSION=Default' in env[0]
+    }
+
+    @Test
+    void offersACheckboxPerDeployPlatform() {
+        script.call(version: 'Q')
+        assert parameterDefinitions*.name == ['DEPLOY_ANDROID_ARMV7', 'DEPLOY_ANDROID_AARCH64', 'DEPLOY_OSX_X86_64',
+            'DEPLOY_OSX_ARM64', 'DEPLOY_WINDOWS_ARM64', 'DEPLOY_WINDOWS_I686', 'DEPLOY_WINDOWS_X86_64']
+        assert parameterDefinitions.every { it.defaultValue == true }
     }
 
     @Test
