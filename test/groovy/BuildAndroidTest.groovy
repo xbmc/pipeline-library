@@ -1,4 +1,4 @@
-import com.lesfurets.jenkins.unit.declarative.agent.DockerAgentDeclaration
+import com.lesfurets.jenkins.unit.declarative.AgentDeclaration
 import com.lesfurets.jenkins.unit.declarative.DeclarativePipelineTest
 import com.lesfurets.jenkins.unit.declarative.ParametersDeclaration
 import org.junit.jupiter.api.AfterEach
@@ -38,7 +38,7 @@ class BuildAndroidTest extends DeclarativePipelineTest {
         ParametersDeclaration.metaClass.choice = { Map m -> definitions << m + [type: 'choice'] }
         ParametersDeclaration.metaClass.string = { Map m -> definitions << m + [type: 'string'] }
         ParametersDeclaration.metaClass.booleanParam = { Map m -> definitions << m + [type: 'boolean'] }
-        DockerAgentDeclaration.metaClass.customWorkspace = { String w -> workspaces << w }
+        AgentDeclaration.metaClass.customWorkspace = { String w -> workspaces << w }
 
         helper.registerAllowedMethod('buildDiscarder', [Object], null)
         helper.registerAllowedMethod('logRotator', [Map], { Map m -> m })
@@ -72,7 +72,12 @@ class BuildAndroidTest extends DeclarativePipelineTest {
     @AfterEach
     void restoreDeclarations() {
         GroovySystem.metaClassRegistry.removeMetaClass(ParametersDeclaration)
-        GroovySystem.metaClassRegistry.removeMetaClass(DockerAgentDeclaration)
+        GroovySystem.metaClassRegistry.removeMetaClass(AgentDeclaration)
+    }
+
+    List nodes() {
+        helper.callStack.findAll { it.methodName == 'echo' }.collect { it.args[0].toString() }
+            .findAll { it.startsWith('Executing on agent [label:') }
     }
 
     List agents() {
@@ -92,7 +97,8 @@ class BuildAndroidTest extends DeclarativePipelineTest {
     void buildsInTheAndroidImageWithTheSigningAndGradleMounts() {
         script.call(arch: 'arm64')
         assert agents()[0].contains('image:kodi/jenkins/android-build:latest')
-        assert agents()[0].contains('label:docker-android || docker-linux')
+        assert nodes() == ['Executing on agent [label:docker-android || docker-linux]']
+        assert agents()[0].contains('reuseNode:true')
         assert agents()[0].contains('/home/jenkins/jenkins-root/workspace/.ccacheAndroid_arm64:/home/jenkins/.ccache:rw')
         assert agents()[0].contains('-v /home/jenkins/android-tools/signing:/home/jenkins/android-tools/signing:ro')
         assert agents()[0].contains('-v /home/jenkins/jenkins-root/workspace/Android_arm64/.gradle:/home/jenkins/.gradle:rw')

@@ -32,7 +32,7 @@ def call(Map config) {
     def qualityGateThreshold = config.containsKey('qualityGateThreshold') ? config.qualityGateThreshold : 1
     boolean allowTests = config.arch == 'x86_64'
 
-    kodiCommon.setEnvironment(config, platform.toLowerCase() + renderSystem)
+    kodiCommon.setEnvironment(config)
     env.RUN_TESTS = config.containsKey('RUN_TESTS') ? config.RUN_TESTS : params.RUN_TESTS
     env.FILTER_TESTS = config.containsKey('FILTER_TESTS') ? '--gtest_filter=' + config.FILTER_TESTS : ''
 
@@ -57,82 +57,91 @@ def call(Map config) {
         }
 
         agent {
-            docker {
-                image buildImage
+            node {
                 label 'docker-android || docker-linux'
-                args '--init ' +
-                    '--userns=keep-id ' +
-                    "-v /home/jenkins/jenkins-root/workspace/.ccache${platform}:/home/jenkins/.ccache:rw " +
-                    '-v /home/jenkins/jenkins-root/workspace/xbmc-tarballs:/home/jenkins/jenkins-root/workspace/xbmc-tarballs:rw '
                 customWorkspace "workspace/${JOB_BASE_NAME}${WORKSPACESUFFIX}"
             }
         }
 
         stages {
-            stage('Checkout Scm') {
-                steps {
-                    script {
-                        kodiCommon.checkoutScm()
+            stage('Container') {
+                agent {
+                    docker {
+                        image buildImage
+                        args '--init ' +
+                            '--userns=keep-id ' +
+                            "-v /home/jenkins/jenkins-root/workspace/.ccache${platform}:/home/jenkins/.ccache:rw " +
+                            '-v /home/jenkins/jenkins-root/workspace/xbmc-tarballs:/home/jenkins/jenkins-root/workspace/xbmc-tarballs:rw '
+                        reuseNode true
                     }
                 }
-            }
-
-            stage('Environment setup') {
-                steps {
-                    script {
-                        env.BUILD_HOST = host
-                        env.CONFIGEXTRA = "--with-toolchain=${toolChain} --with-rendersystem=${renderSystem}"
-                        verifyHash = "_${env.CONFIGURATION}_${renderSystem}"
+                stages {
+                    stage('Checkout Scm') {
+                        steps {
+                            script {
+                                kodiCommon.checkoutScm()
+                            }
+                        }
                     }
-                }
-            }
 
-            stage('Check depends') {
-                steps {
-                    script {
-                        kodiCommon.checkDepends(verifyHash)
+                    stage('Environment setup') {
+                        steps {
+                            script {
+                                env.BUILD_HOST = host
+                                env.CONFIGEXTRA = "--with-toolchain=${toolChain} --with-rendersystem=${renderSystem}"
+                                verifyHash = "_${env.CONFIGURATION}_${renderSystem}"
+                            }
+                        }
                     }
-                }
-            }
 
-            stage('Build depends') {
-                when { expression { return env.BUILD_DEPENDS == 'yes' } }
-                steps {
-                    script {
-                        kodiCommon.buildDepends(verifyHash)
+                    stage('Check depends') {
+                        steps {
+                            script {
+                                kodiCommon.checkDepends(verifyHash)
+                            }
+                        }
                     }
-                }
-            }
 
-            stage('Build binary addons') {
-                when { expression { return params.BUILD_BINARY_ADDONS } }
-                steps {
-                    script {
-                        kodiCommon.buildBinaryAddons()
+                    stage('Build depends') {
+                        when { expression { return env.BUILD_DEPENDS == 'yes' } }
+                        steps {
+                            script {
+                                kodiCommon.buildDepends(verifyHash)
+                            }
+                        }
                     }
-                }
-            }
 
-            stage('Build kodi') {
-                steps {
-                    script {
-                        kodiCommon.compileKodi()
+                    stage('Build binary addons') {
+                        when { expression { return params.BUILD_BINARY_ADDONS } }
+                        steps {
+                            script {
+                                kodiCommon.buildBinaryAddons()
+                            }
+                        }
                     }
-                }
-            }
 
-            stage('Run tests') {
-                when { expression { return env.RUN_TESTS == 'true' && allowTests } }
-                steps {
-                    sh '''
-                      cd $WORKSPACE/build
-                      make -j$BUILDTHREADS VERBOSE=1 kodi-test
-                      if [ "$Configuration" != "Coverage" ]; then
-                        cd $WORKSPACE;build/kodi-test --gtest_output=xml:gtestresults.xml $FILTER_TESTS
-                      else
-                        cd $WORKSPACE/build;GTEST_OUTPUT="xml:$WORKSPACE/gtestresults.xml" make coverage
-                      fi
-                    '''
+                    stage('Build kodi') {
+                        steps {
+                            script {
+                                kodiCommon.compileKodi()
+                            }
+                        }
+                    }
+
+                    stage('Run tests') {
+                        when { expression { return env.RUN_TESTS == 'true' && allowTests } }
+                        steps {
+                            sh '''
+                              cd $WORKSPACE/build
+                              make -j$BUILDTHREADS VERBOSE=1 kodi-test
+                              if [ "$Configuration" != "Coverage" ]; then
+                                cd $WORKSPACE;build/kodi-test --gtest_output=xml:gtestresults.xml $FILTER_TESTS
+                              else
+                                cd $WORKSPACE/build;GTEST_OUTPUT="xml:$WORKSPACE/gtestresults.xml" make coverage
+                              fi
+                            '''
+                        }
+                    }
                 }
             }
         }

@@ -14,8 +14,7 @@ def call(Map config = [:]) {
     def uploadArtifact = kodiCommon.uploadRequested()
     String uploadFolder = platformCommon.isNightly() ? 'nightlies' : 'test-builds'
 
-    // buildKodi named the workspace after the platform and its render system, and the existing one is kept
-    kodiCommon.setEnvironment(config, 'linux_webosgles')
+    kodiCommon.setEnvironment(config)
 
     String verifyHash = ''
     String uploadSubDir = ''
@@ -39,102 +38,111 @@ def call(Map config = [:]) {
         }
 
         agent {
-            docker {
-                image buildImage
+            node {
                 label 'docker-android || docker-linux'
-                args '--init ' +
-                    '--userns=keep-id ' +
-                    '-v /home/jenkins/jenkins-root/workspace/.ccacheLinux_webos:/home/jenkins/.ccache:rw ' +
-                    '-v /home/jenkins/jenkins-root/workspace/xbmc-tarballs:/home/jenkins/jenkins-root/workspace/xbmc-tarballs:rw '
                 customWorkspace "workspace/${JOB_BASE_NAME}${WORKSPACESUFFIX}"
             }
         }
 
         stages {
-            stage('Checkout Scm') {
-                steps {
-                    script {
-                        kodiCommon.checkoutScm()
+            stage('Container') {
+                agent {
+                    docker {
+                        image buildImage
+                        args '--init ' +
+                            '--userns=keep-id ' +
+                            '-v /home/jenkins/jenkins-root/workspace/.ccacheLinux_webos:/home/jenkins/.ccache:rw ' +
+                            '-v /home/jenkins/jenkins-root/workspace/xbmc-tarballs:/home/jenkins/jenkins-root/workspace/xbmc-tarballs:rw '
+                        reuseNode true
                     }
                 }
-            }
-
-            stage('Environment setup') {
-                steps {
-                    script {
-                        env.BUILD_HOST = 'arm-webos-linux-gnueabi'
-                        env.CONFIGURATION = params.Configuration == 'Default' ? 'Release' : params.Configuration
-                        String toolchain = config.containsKey('toolchain_path') ? config.toolchain_path : '/usr'
-                        if (toolchain == '/usr') {
-                            toolchain = '/home/jenkins/webos-tools/arm-webos-linux-gnueabi_sdk-buildroot'
+                stages {
+                    stage('Checkout Scm') {
+                        steps {
+                            script {
+                                kodiCommon.checkoutScm()
+                            }
                         }
-                        env.CLITOOL = config.containsKey('cli_path') ? config.cli_path : '/home/jenkins/webos-tools/CLI/bin'
-                        env.CONFIGEXTRA = "--with-toolchain=${toolchain}"
-                        env.filename = 'org.xbmc.kodi_*_arm.ipk'
-                        uploadSubDir = uploadFolder == 'nightlies' ? "webos/${env.Revision}" : 'webos'
-                        verifyHash = "_${env.CONFIGURATION}_"
                     }
-                }
-            }
 
-            stage('Check depends') {
-                steps {
-                    script {
-                        kodiCommon.checkDepends(verifyHash)
+                    stage('Environment setup') {
+                        steps {
+                            script {
+                                env.BUILD_HOST = 'arm-webos-linux-gnueabi'
+                                env.CONFIGURATION = params.Configuration == 'Default' ? 'Release' : params.Configuration
+                                String toolchain = config.containsKey('toolchain_path') ? config.toolchain_path : '/usr'
+                                if (toolchain == '/usr') {
+                                    toolchain = '/home/jenkins/webos-tools/arm-webos-linux-gnueabi_sdk-buildroot'
+                                }
+                                env.CLITOOL = config.containsKey('cli_path') ? config.cli_path : '/home/jenkins/webos-tools/CLI/bin'
+                                env.CONFIGEXTRA = "--with-toolchain=${toolchain}"
+                                env.filename = 'org.xbmc.kodi_*_arm.ipk'
+                                uploadSubDir = uploadFolder == 'nightlies' ? "webos/${env.Revision}" : 'webos'
+                                verifyHash = "_${env.CONFIGURATION}_"
+                            }
+                        }
                     }
-                }
-            }
 
-            stage('Build depends') {
-                when { expression { return env.BUILD_DEPENDS == 'yes' } }
-                steps {
-                    script {
-                        kodiCommon.buildDepends(verifyHash)
+                    stage('Check depends') {
+                        steps {
+                            script {
+                                kodiCommon.checkDepends(verifyHash)
+                            }
+                        }
                     }
-                }
-            }
 
-            stage('Build binary addons') {
-                when { expression { return params.BUILD_BINARY_ADDONS } }
-                steps {
-                    script {
-                        kodiCommon.buildBinaryAddons()
+                    stage('Build depends') {
+                        when { expression { return env.BUILD_DEPENDS == 'yes' } }
+                        steps {
+                            script {
+                                kodiCommon.buildDepends(verifyHash)
+                            }
+                        }
                     }
-                }
-            }
 
-            stage('Build kodi') {
-                steps {
-                    script {
-                        kodiCommon.compileKodi()
+                    stage('Build binary addons') {
+                        when { expression { return params.BUILD_BINARY_ADDONS } }
+                        steps {
+                            script {
+                                kodiCommon.buildBinaryAddons()
+                            }
+                        }
                     }
-                }
-            }
 
-            stage('Package webos') {
-                steps {
-                    script {
-                        sh '''
-                            export PATH=$PATH:$CLITOOL
-                            cd $WORKSPACE/build
-                            make -j$BUILDTHREADS ipk
-                        '''
-                        String buildRev = sh(returnStdout: true, script: 'git show -s --abbrev=8  --pretty=format:"%cs_%h"').replace('-', '').replace('_', '-')
-                        String tag = env.PULLID ? 'PR' + env.PULLID : env.Revision
-                        String buildTag = "${buildRev}-${tag}"
-                        env.uploadFile = "org.xbmc.kodi_${buildTag.replace('/', '')}_arm.ipk"
-                        sh '[ -f $WORKSPACE/build/${filename} ] && mv $WORKSPACE/build/${filename} $WORKSPACE/${uploadFile} || echo "Kodi IPK not found!"'
-                        publishPattern = env.uploadFile
-                        archiveArtifacts artifacts: publishPattern, followSymlinks: false
+                    stage('Build kodi') {
+                        steps {
+                            script {
+                                kodiCommon.compileKodi()
+                            }
+                        }
                     }
-                }
-            }
 
-            stage('Upload') {
-                when { expression { return uploadArtifact } }
-                steps {
-                    script {
-                        kodiCommon.upload(env.uploadFile, publishPattern, uploadFolder, uploadSubDir)
+                    stage('Package webos') {
+                        steps {
+                            script {
+                                sh '''
+                                    export PATH=$PATH:$CLITOOL
+                                    cd $WORKSPACE/build
+                                    make -j$BUILDTHREADS ipk
+                                '''
+                                String buildRev = sh(returnStdout: true, script: 'git show -s --abbrev=8  --pretty=format:"%cs_%h"').replace('-', '').replace('_', '-')
+                                String tag = env.PULLID ? 'PR' + env.PULLID : env.Revision
+                                String buildTag = "${buildRev}-${tag}"
+                                env.uploadFile = "org.xbmc.kodi_${buildTag.replace('/', '')}_arm.ipk"
+                                sh '[ -f $WORKSPACE/build/${filename} ] && mv $WORKSPACE/build/${filename} $WORKSPACE/${uploadFile} || echo "Kodi IPK not found!"'
+                                publishPattern = env.uploadFile
+                                archiveArtifacts artifacts: publishPattern, followSymlinks: false
+                            }
+                        }
+                    }
+
+                    stage('Upload') {
+                        when { expression { return uploadArtifact } }
+                        steps {
+                            script {
+                                kodiCommon.upload(env.uploadFile, publishPattern, uploadFolder, uploadSubDir)
+                            }
+                        }
                     }
                 }
             }

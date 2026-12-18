@@ -14,9 +14,7 @@ def call(Map config = [:]) {
     def uploadArtifact = kodiCommon.uploadRequested()
     String uploadFolder = platformCommon.isNightly() ? 'nightlies' : 'test-builds'
 
-    // A workspace of its own: without a suffix the container gets '<job>@2', and emscripten reads the '@'
-    // in its preload paths as a separator.
-    kodiCommon.setEnvironment(config, 'wasm_wasm32')
+    kodiCommon.setEnvironment(config)
 
     String verifyHash = ''
     String uploadSubDir = ''
@@ -40,98 +38,107 @@ def call(Map config = [:]) {
         }
 
         agent {
-            docker {
-                image buildImage
+            node {
                 label 'docker-android || docker-linux'
-                args '--init ' +
-                    '--userns=keep-id ' +
-                    '-v /home/jenkins/jenkins-root/workspace/.ccacheWasm_wasm32:/home/jenkins/.ccache:rw ' +
-                    '-v /home/jenkins/jenkins-root/workspace/xbmc-tarballs:/home/jenkins/jenkins-root/workspace/xbmc-tarballs:rw '
                 customWorkspace "workspace/${JOB_BASE_NAME}${WORKSPACESUFFIX}"
             }
         }
 
         stages {
-            stage('Checkout Scm') {
-                steps {
-                    script {
-                        kodiCommon.checkoutScm()
+            stage('Container') {
+                agent {
+                    docker {
+                        image buildImage
+                        args '--init ' +
+                            '--userns=keep-id ' +
+                            '-v /home/jenkins/jenkins-root/workspace/.ccacheWasm_wasm32:/home/jenkins/.ccache:rw ' +
+                            '-v /home/jenkins/jenkins-root/workspace/xbmc-tarballs:/home/jenkins/jenkins-root/workspace/xbmc-tarballs:rw '
+                        reuseNode true
                     }
                 }
-            }
-
-            stage('Environment setup') {
-                steps {
-                    script {
-                        env.BUILD_HOST = 'wasm32-unknown-emscripten'
-                        env.CONFIGURATION = params.Configuration == 'Default' ? 'Release' : params.Configuration
-                        env.Configuration = env.CONFIGURATION
-                        env.CONFIGEXTRA = '--with-platform=wasm --with-toolchain=${EMSDK}'
-                        env.filename = 'wasm_packaging/**'
-                        uploadSubDir = uploadFolder == 'nightlies' ? "wasm/${env.Revision}" : 'wasm'
-                        String emccVersion = sh(returnStdout: true, script: '$EMSDK/upstream/emscripten/emcc -dumpversion').trim()
-                        verifyHash = "_${env.CONFIGURATION}_${emccVersion}"
+                stages {
+                    stage('Checkout Scm') {
+                        steps {
+                            script {
+                                kodiCommon.checkoutScm()
+                            }
+                        }
                     }
-                }
-            }
 
-            stage('Check depends') {
-                steps {
-                    script {
-                        kodiCommon.checkDepends(verifyHash)
+                    stage('Environment setup') {
+                        steps {
+                            script {
+                                env.BUILD_HOST = 'wasm32-unknown-emscripten'
+                                env.CONFIGURATION = params.Configuration == 'Default' ? 'Release' : params.Configuration
+                                env.Configuration = env.CONFIGURATION
+                                env.CONFIGEXTRA = '--with-platform=wasm --with-toolchain=${EMSDK}'
+                                env.filename = 'wasm_packaging/**'
+                                uploadSubDir = uploadFolder == 'nightlies' ? "wasm/${env.Revision}" : 'wasm'
+                                String emccVersion = sh(returnStdout: true, script: '$EMSDK/upstream/emscripten/emcc -dumpversion').trim()
+                                verifyHash = "_${env.CONFIGURATION}_${emccVersion}"
+                            }
+                        }
                     }
-                }
-            }
 
-            stage('Build depends') {
-                when { expression { return env.BUILD_DEPENDS == 'yes' } }
-                steps {
-                    script {
-                        kodiCommon.buildDepends(verifyHash)
+                    stage('Check depends') {
+                        steps {
+                            script {
+                                kodiCommon.checkDepends(verifyHash)
+                            }
+                        }
                     }
-                }
-            }
 
-            stage('Build binary addons') {
-                when { expression { return params.BUILD_BINARY_ADDONS } }
-                steps {
-                    script {
-                        kodiCommon.buildBinaryAddons()
+                    stage('Build depends') {
+                        when { expression { return env.BUILD_DEPENDS == 'yes' } }
+                        steps {
+                            script {
+                                kodiCommon.buildDepends(verifyHash)
+                            }
+                        }
                     }
-                }
-            }
 
-            stage('Build kodi') {
-                steps {
-                    script {
-                        kodiCommon.compileKodi()
+                    stage('Build binary addons') {
+                        when { expression { return params.BUILD_BINARY_ADDONS } }
+                        steps {
+                            script {
+                                kodiCommon.buildBinaryAddons()
+                            }
+                        }
                     }
-                }
-            }
 
-            stage('Package wasm') {
-                steps {
-                    script {
-                        sh '''
-                            cd $WORKSPACE/build
-                            make -j$BUILDTHREADS package
-                        '''
-                        String buildRev = sh(returnStdout: true, script: 'git show -s --abbrev=8  --pretty=format:"%cs_%h"').replace('-', '').replace('_', '-')
-                        String tag = env.PULLID ? 'PR' + env.PULLID : env.Revision
-                        String buildTag = "${buildRev}-${tag}".replace('/', '')
-                        archiveArtifacts artifacts: env.filename.split(',').collect { "build/${it}" }.join(','), followSymlinks: false
-                        env.uploadFile = "kodi-${buildTag}-wasm"
-                        sh "tar -C build --transform 's,^wasm_packaging,${env.uploadFile},' -czf ${env.uploadFile}.tar.gz wasm_packaging"
-                        publishPattern = "${env.uploadFile}.tar.gz"
+                    stage('Build kodi') {
+                        steps {
+                            script {
+                                kodiCommon.compileKodi()
+                            }
+                        }
                     }
-                }
-            }
 
-            stage('Upload') {
-                when { expression { return uploadArtifact } }
-                steps {
-                    script {
-                        kodiCommon.upload(env.uploadFile, publishPattern, uploadFolder, uploadSubDir)
+                    stage('Package wasm') {
+                        steps {
+                            script {
+                                sh '''
+                                    cd $WORKSPACE/build
+                                    make -j$BUILDTHREADS package
+                                '''
+                                String buildRev = sh(returnStdout: true, script: 'git show -s --abbrev=8  --pretty=format:"%cs_%h"').replace('-', '').replace('_', '-')
+                                String tag = env.PULLID ? 'PR' + env.PULLID : env.Revision
+                                String buildTag = "${buildRev}-${tag}".replace('/', '')
+                                archiveArtifacts artifacts: env.filename.split(',').collect { "build/${it}" }.join(','), followSymlinks: false
+                                env.uploadFile = "kodi-${buildTag}-wasm"
+                                sh "tar -C build --transform 's,^wasm_packaging,${env.uploadFile},' -czf ${env.uploadFile}.tar.gz wasm_packaging"
+                                publishPattern = "${env.uploadFile}.tar.gz"
+                            }
+                        }
+                    }
+
+                    stage('Upload') {
+                        when { expression { return uploadArtifact } }
+                        steps {
+                            script {
+                                kodiCommon.upload(env.uploadFile, publishPattern, uploadFolder, uploadSubDir)
+                            }
+                        }
                     }
                 }
             }

@@ -31,7 +31,7 @@ def call(Map config) {
     String sdkPath = config.containsKey('sdk_path') ? config.sdk_path : '/home/jenkins/android-tools/android-sdk-linux'
     String ndkPath = config.containsKey('ndk_path') ? config.ndk_path : "${sdkPath}/ndk"
 
-    kodiCommon.setEnvironment(config, '')
+    kodiCommon.setEnvironment(config)
 
     String verifyHash = ''
     String uploadSubDir = ''
@@ -56,105 +56,114 @@ def call(Map config) {
         }
 
         agent {
-            docker {
-                image buildImage
+            node {
                 label 'docker-android || docker-linux'
-                args '--init ' +
-                    '--userns=keep-id ' +
-                    "-v /home/jenkins/jenkins-root/workspace/.ccache${platform}:/home/jenkins/.ccache:rw " +
-                    '-v /home/jenkins/jenkins-root/workspace/xbmc-tarballs:/home/jenkins/jenkins-root/workspace/xbmc-tarballs:rw ' +
-                    "-v /home/jenkins/android-tools/signing:/home/jenkins/android-tools/signing:ro -v /home/jenkins/jenkins-root/workspace/${platform}/.gradle:/home/jenkins/.gradle:rw"
                 customWorkspace "workspace/${JOB_BASE_NAME}${WORKSPACESUFFIX}"
             }
         }
 
         stages {
-            stage('Checkout Scm') {
-                steps {
-                    script {
-                        kodiCommon.checkoutScm()
+            stage('Container') {
+                agent {
+                    docker {
+                        image buildImage
+                        args '--init ' +
+                            '--userns=keep-id ' +
+                            "-v /home/jenkins/jenkins-root/workspace/.ccache${platform}:/home/jenkins/.ccache:rw " +
+                            '-v /home/jenkins/jenkins-root/workspace/xbmc-tarballs:/home/jenkins/jenkins-root/workspace/xbmc-tarballs:rw ' +
+                            "-v /home/jenkins/android-tools/signing:/home/jenkins/android-tools/signing:ro -v /home/jenkins/jenkins-root/workspace/${platform}/.gradle:/home/jenkins/.gradle:rw"
+                        reuseNode true
                     }
                 }
-            }
-
-            stage('Environment setup') {
-                steps {
-                    script {
-                        env.BUILD_HOST = arch.host
-                        if (buildKodi.isNdk21(readFile(file: "${env.WORKSPACE}/tools/buildsteps/defaultenv"))) {
-                            ndkVer = '21.4.7075529'
+                stages {
+                    stage('Checkout Scm') {
+                        steps {
+                            script {
+                                kodiCommon.checkoutScm()
+                            }
                         }
-                        env.CONFIGURATION = params.Configuration == 'Default' ? 'Release' : params.Configuration
-                        env.CONFIGEXTRA = "-with-sdk-path=${sdkPath} --with-ndk-path=${ndkPath}/${ndkVer}"
-                        env.filename = "kodiapp-${arch.abi}-" + env.CONFIGURATION.toLowerCase()
-                        uploadSubDir = uploadFolder == 'nightlies' ? "android/${arch.folder}/${env.Revision}" : "android/${arch.folder}"
-                        verifyHash = "_${env.CONFIGURATION}_${sdkPath}_${ndkVer}"
                     }
-                }
-            }
 
-            stage('Check depends') {
-                steps {
-                    script {
-                        kodiCommon.checkDepends(verifyHash)
+                    stage('Environment setup') {
+                        steps {
+                            script {
+                                env.BUILD_HOST = arch.host
+                                if (buildKodi.isNdk21(readFile(file: "${env.WORKSPACE}/tools/buildsteps/defaultenv"))) {
+                                    ndkVer = '21.4.7075529'
+                                }
+                                env.CONFIGURATION = params.Configuration == 'Default' ? 'Release' : params.Configuration
+                                env.CONFIGEXTRA = "-with-sdk-path=${sdkPath} --with-ndk-path=${ndkPath}/${ndkVer}"
+                                env.filename = "kodiapp-${arch.abi}-" + env.CONFIGURATION.toLowerCase()
+                                uploadSubDir = uploadFolder == 'nightlies' ? "android/${arch.folder}/${env.Revision}" : "android/${arch.folder}"
+                                verifyHash = "_${env.CONFIGURATION}_${sdkPath}_${ndkVer}"
+                            }
+                        }
                     }
-                }
-            }
 
-            stage('Build depends') {
-                when { expression { return env.BUILD_DEPENDS == 'yes' } }
-                steps {
-                    script {
-                        kodiCommon.buildDepends(verifyHash)
+                    stage('Check depends') {
+                        steps {
+                            script {
+                                kodiCommon.checkDepends(verifyHash)
+                            }
+                        }
                     }
-                }
-            }
 
-            stage('Build binary addons') {
-                when { expression { return params.BUILD_BINARY_ADDONS } }
-                steps {
-                    script {
-                        kodiCommon.buildBinaryAddons()
+                    stage('Build depends') {
+                        when { expression { return env.BUILD_DEPENDS == 'yes' } }
+                        steps {
+                            script {
+                                kodiCommon.buildDepends(verifyHash)
+                            }
+                        }
                     }
-                }
-            }
 
-            stage('Build kodi') {
-                steps {
-                    script {
-                        kodiCommon.compileKodi()
+                    stage('Build binary addons') {
+                        when { expression { return params.BUILD_BINARY_ADDONS } }
+                        steps {
+                            script {
+                                kodiCommon.buildBinaryAddons()
+                            }
+                        }
                     }
-                }
-            }
 
-            stage('Package android') {
-                steps {
-                    withCredentials([string(credentialsId: 'androidSigningKeyPassword', variable: 'SIGNING_KEY')]) {
-                        sh '''
-                          cd $WORKSPACE/build
-                          export KODI_ANDROID_KEY_ALIAS=kodirelease KODI_ANDROID_KEY_PASSWORD=$SIGNING_KEY
-                          export KODI_ANDROID_STORE_PASSWORD=$SIGNING_KEY KODI_ANDROID_STORE_FILE=/home/jenkins/android-tools/signing/kodi-release.keystore
-                          export GRADLE_OPTS="-Dorg.gradle.daemon=false"
-                          make -j$BUILDTHREADS apk
-                        '''
+                    stage('Build kodi') {
+                        steps {
+                            script {
+                                kodiCommon.compileKodi()
+                            }
+                        }
                     }
-                    script {
-                        String buildRev = sh(returnStdout: true, script: 'git show -s --abbrev=8  --pretty=format:"%cs_%h"').replace('-', '').replace('_', '-')
-                        String tag = env.PULLID ? 'PR' + env.PULLID : env.Revision
-                        env.uploadFile = "kodi-${buildRev}-${tag}-${arch.abi}"
-                        sh '[ -f $WORKSPACE/${filename}.apk ] && mv $WORKSPACE/${filename}.apk $WORKSPACE/${uploadFile}.apk || echo "Kodi APK not found!"'
-                        sh '[ -f $WORKSPACE/${filename}.aab ] && mv $WORKSPACE/${filename}.aab $WORKSPACE/${uploadFile}.aab || :'
-                        publishPattern = "${env.uploadFile}.apk,${env.uploadFile}.aab"
-                        archiveArtifacts artifacts: publishPattern, followSymlinks: false
-                    }
-                }
-            }
 
-            stage('Upload') {
-                when { expression { return uploadArtifact } }
-                steps {
-                    script {
-                        kodiCommon.upload(env.uploadFile, publishPattern, uploadFolder, uploadSubDir)
+                    stage('Package android') {
+                        steps {
+                            withCredentials([string(credentialsId: 'androidSigningKeyPassword', variable: 'SIGNING_KEY')]) {
+                                sh '''
+                                  cd $WORKSPACE/build
+                                  export KODI_ANDROID_KEY_ALIAS=kodirelease KODI_ANDROID_KEY_PASSWORD=$SIGNING_KEY
+                                  export KODI_ANDROID_STORE_PASSWORD=$SIGNING_KEY KODI_ANDROID_STORE_FILE=/home/jenkins/android-tools/signing/kodi-release.keystore
+                                  export GRADLE_OPTS="-Dorg.gradle.daemon=false"
+                                  make -j$BUILDTHREADS apk
+                                '''
+                            }
+                            script {
+                                String buildRev = sh(returnStdout: true, script: 'git show -s --abbrev=8  --pretty=format:"%cs_%h"').replace('-', '').replace('_', '-')
+                                String tag = env.PULLID ? 'PR' + env.PULLID : env.Revision
+                                env.uploadFile = "kodi-${buildRev}-${tag}-${arch.abi}"
+                                sh '[ -f $WORKSPACE/${filename}.apk ] && mv $WORKSPACE/${filename}.apk $WORKSPACE/${uploadFile}.apk || echo "Kodi APK not found!"'
+                                sh '[ -f $WORKSPACE/${filename}.aab ] && mv $WORKSPACE/${filename}.aab $WORKSPACE/${uploadFile}.aab || :'
+                                publishPattern = "${env.uploadFile}.apk,${env.uploadFile}.aab"
+                                archiveArtifacts artifacts: publishPattern, followSymlinks: false
+                            }
+                        }
+                    }
+
+                    stage('Upload') {
+                        when { expression { return uploadArtifact } }
+                        steps {
+                            script {
+                                kodiCommon.upload(env.uploadFile, publishPattern, uploadFolder, uploadSubDir)
+                            }
+                        }
                     }
                 }
             }

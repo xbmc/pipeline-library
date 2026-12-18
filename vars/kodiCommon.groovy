@@ -161,11 +161,11 @@ String branchSuffix(String targetBranch) {
 
 /**
  * Sets the environment every Kodi pipeline starts with. `config` is the pipeline's named arguments
- * (buildthreads, addons) and `platformSuffix` is the platform's part of the workspace name.
+ * (buildthreads, addons).
  */
-void setEnvironment(Map config, String platformSuffix) {
+void setEnvironment(Map config) {
   env.BUILDTHREADS = config.containsKey('buildthreads') && config.buildthreads <= 64 ? config.buildthreads : 64
-  env.WORKSPACESUFFIX = platformSuffix + branchSuffix(env.ghprbTargetBranch ?: params.Revision)
+  env.WORKSPACESUFFIX = branchSuffix(env.ghprbTargetBranch ?: params.Revision)
   env.TARBALLS_DIR = '$WORKSPACE/../xbmc-tarballs'
   env.CONFIGURATION = params.Configuration == 'Release' ? 'Release' : 'Debug'
   env.BUILD_CAUSE = env.BUILD_CAUSE ?: 'manual'

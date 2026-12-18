@@ -1,4 +1,4 @@
-import com.lesfurets.jenkins.unit.declarative.agent.DockerAgentDeclaration
+import com.lesfurets.jenkins.unit.declarative.AgentDeclaration
 import com.lesfurets.jenkins.unit.declarative.DeclarativePipelineTest
 import com.lesfurets.jenkins.unit.declarative.ParametersDeclaration
 import org.junit.jupiter.api.AfterEach
@@ -37,7 +37,7 @@ class BuildLinuxTest extends DeclarativePipelineTest {
         ParametersDeclaration.metaClass.choice = { Map m -> definitions << m + [type: 'choice'] }
         ParametersDeclaration.metaClass.string = { Map m -> definitions << m + [type: 'string'] }
         ParametersDeclaration.metaClass.booleanParam = { Map m -> definitions << m + [type: 'boolean'] }
-        DockerAgentDeclaration.metaClass.customWorkspace = { String w -> workspaces << w }
+        AgentDeclaration.metaClass.customWorkspace = { String w -> workspaces << w }
 
         helper.registerAllowedMethod('buildDiscarder', [Object], null)
         helper.registerAllowedMethod('logRotator', [Map], { Map m -> m })
@@ -73,7 +73,12 @@ class BuildLinuxTest extends DeclarativePipelineTest {
     @AfterEach
     void restoreDeclarations() {
         GroovySystem.metaClassRegistry.removeMetaClass(ParametersDeclaration)
-        GroovySystem.metaClassRegistry.removeMetaClass(DockerAgentDeclaration)
+        GroovySystem.metaClassRegistry.removeMetaClass(AgentDeclaration)
+    }
+
+    List nodes() {
+        helper.callStack.findAll { it.methodName == 'echo' }.collect { it.args[0].toString() }
+            .findAll { it.startsWith('Executing on agent [label:') }
     }
 
     List agents() {
@@ -91,12 +96,13 @@ class BuildLinuxTest extends DeclarativePipelineTest {
     }
 
     @Test
-    void buildsInTheLinuxImageInAWorkspaceForTheRenderSystem() {
+    void buildsInTheLinuxImage() {
         script.call(arch: 'x86_64')
         assert agents()[0].contains('image:kodi/jenkins/linux-arm:latest')
-        assert agents()[0].contains('label:docker-android || docker-linux')
+        assert nodes() == ['Executing on agent [label:docker-android || docker-linux]']
+        assert agents()[0].contains('reuseNode:true')
         assert agents()[0].contains('/home/jenkins/jenkins-root/workspace/.ccacheLinux_x86_64:/home/jenkins/.ccache:rw')
-        assert workspaces == ['workspace/linux-x86_64-gllinux_x86_64gl']
+        assert workspaces == ['workspace/linux-x86_64-gl']
     }
 
     @Test
@@ -117,7 +123,7 @@ class BuildLinuxTest extends DeclarativePipelineTest {
     void buildsReleaseBranchesInTheirOwnWorkspace() {
         params.Revision = 'Piers'
         script.call(arch: 'x86_64')
-        assert workspaces == ['workspace/linux-x86_64-gllinux_x86_64gl_Piers']
+        assert workspaces == ['workspace/linux-x86_64-gl_Piers']
     }
 
     @Test
@@ -161,7 +167,7 @@ class BuildLinuxTest extends DeclarativePipelineTest {
         script.call(arch: 'x86_64', rendersystem: 'gles')
         assert definitions.find { it.name == 'RENDERSYSTEM' }.choices == 'gles'
         assert binding.getVariable('env').CONFIGEXTRA.endsWith('--with-rendersystem=gles')
-        assert workspaces == ['workspace/linux-x86_64-gllinux_x86_64gles']
+        assert workspaces == ['workspace/linux-x86_64-gl']
     }
 
     @Test

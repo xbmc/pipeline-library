@@ -1,4 +1,4 @@
-import com.lesfurets.jenkins.unit.declarative.agent.DockerAgentDeclaration
+import com.lesfurets.jenkins.unit.declarative.AgentDeclaration
 import com.lesfurets.jenkins.unit.declarative.DeclarativePipelineTest
 import com.lesfurets.jenkins.unit.declarative.ParametersDeclaration
 import org.junit.jupiter.api.AfterEach
@@ -34,7 +34,7 @@ class BuildWebosTest extends DeclarativePipelineTest {
         ParametersDeclaration.metaClass.choice = { Map m -> definitions << m + [type: 'choice'] }
         ParametersDeclaration.metaClass.string = { Map m -> definitions << m + [type: 'string'] }
         ParametersDeclaration.metaClass.booleanParam = { Map m -> definitions << m + [type: 'boolean'] }
-        DockerAgentDeclaration.metaClass.customWorkspace = { String w -> workspaces << w }
+        AgentDeclaration.metaClass.customWorkspace = { String w -> workspaces << w }
 
         helper.registerAllowedMethod('buildDiscarder', [Object], null)
         helper.registerAllowedMethod('logRotator', [Map], { Map m -> m })
@@ -68,7 +68,12 @@ class BuildWebosTest extends DeclarativePipelineTest {
     @AfterEach
     void restoreDeclarations() {
         GroovySystem.metaClassRegistry.removeMetaClass(ParametersDeclaration)
-        GroovySystem.metaClassRegistry.removeMetaClass(DockerAgentDeclaration)
+        GroovySystem.metaClassRegistry.removeMetaClass(AgentDeclaration)
+    }
+
+    List nodes() {
+        helper.callStack.findAll { it.methodName == 'echo' }.collect { it.args[0].toString() }
+            .findAll { it.startsWith('Executing on agent [label:') }
     }
 
     List agents() {
@@ -85,12 +90,13 @@ class BuildWebosTest extends DeclarativePipelineTest {
     }
 
     @Test
-    void buildsInTheWebosImageInTheWorkspaceBuildKodiNamed() {
+    void buildsInTheWebosImage() {
         script.call()
         assert agents()[0].contains('image:localhost/kodi/jenkins/webos-arm:1.4')
-        assert agents()[0].contains('label:docker-android || docker-linux')
+        assert nodes() == ['Executing on agent [label:docker-android || docker-linux]']
+        assert agents()[0].contains('reuseNode:true')
         assert agents()[0].contains('/home/jenkins/jenkins-root/workspace/.ccacheLinux_webos:/home/jenkins/.ccache:rw')
-        assert workspaces == ['workspace/webos-dockerlinux_webosgles']
+        assert workspaces == ['workspace/webos-docker']
     }
 
     @Test
@@ -111,7 +117,7 @@ class BuildWebosTest extends DeclarativePipelineTest {
     void buildsReleaseBranchesInTheirOwnWorkspace() {
         params.Revision = 'Piers'
         script.call()
-        assert workspaces == ['workspace/webos-dockerlinux_webosgles_Piers']
+        assert workspaces == ['workspace/webos-docker_Piers']
     }
 
     @Test
