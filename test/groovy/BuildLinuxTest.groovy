@@ -206,6 +206,14 @@ class BuildLinuxTest extends DeclarativePipelineTest {
     }
 
     @Test
+    void skipsTheAddonsWhenTheJobPassesFalseAsAString() {
+        params.BUILD_BINARY_ADDONS = 'false'
+        script.call(arch: 'x86_64')
+        assert !scripts.any { it.contains('binary-addons') }
+        assert badges.isEmpty()
+    }
+
+    @Test
     void recordsWarningsAndTheAddonStatus() {
         script.call(arch: 'x86_64', qualityGateThreshold: 3)
         assert issues[0].qualityGates == [[threshold: 3, type: 'TOTAL', unstable: false]]

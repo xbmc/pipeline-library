@@ -112,7 +112,7 @@ def call(Map config) {
                     }
 
                     stage('Build binary addons') {
-                        when { expression { return params.BUILD_BINARY_ADDONS } }
+                        when { expression { return kodiCommon.isTrue(params.BUILD_BINARY_ADDONS) } }
                         steps {
                             script {
                                 kodiCommon.buildBinaryAddons()

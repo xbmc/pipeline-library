@@ -199,6 +199,24 @@ class BuildAndroidTest extends DeclarativePipelineTest {
     }
 
     @Test
+    void skipsTheAddonsWhenTheJobPassesFalseAsAString() {
+        params.BUILD_BINARY_ADDONS = 'false'
+        script.call(arch: 'arm64')
+        assert !scripts.any { it.contains('binary-addons') }
+        assert badges.isEmpty()
+    }
+
+    @Test
+    void doesNotUploadWhenTheJobPassesFalseAsAString() {
+        params.UPLOAD_RESULT = 'false'
+        script.call(arch: 'arm64')
+        assert uploads.isEmpty()
+        params.UPLOAD_RESULT = 'true'
+        script.call(arch: 'arm64')
+        assert uploads.size() == 1
+    }
+
+    @Test
     void uploadsToTheNightliesOnATimerBuild() {
         params.UPLOAD_RESULT = true
         binding.getVariable('env').BUILD_CAUSE = 'TIMERTRIGGER'
