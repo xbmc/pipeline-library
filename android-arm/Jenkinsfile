@@ -1,0 +1,3 @@
+// Loaded by the android-arm-docker job
+library 'buildKodi@master'
+buildAndroid(arch: 'arm', buildthreads: 64, qualityGateThreshold: 6)
