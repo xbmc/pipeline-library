@@ -120,6 +120,53 @@ class BuildPluginTest extends BasePipelineTest {
         assert parameterDefinitions.every { it.defaultValue == true }
     }
 
+    private List deployedPlatforms(Map addonParams, Map deployParams = [:]) {
+        List stages = []
+        binding.setVariable('params', deployParams)
+        binding.getVariable('env').putAll([TAG_NAME: '1.0.0-Q', BRANCH_NAME: '1.0.0-Q'])
+        binding.setVariable('scm', [:])
+        binding.setVariable('BUILDTHREADS', '6')
+        binding.setVariable('docker', [image: { String i -> [inside: { String a, Closure c -> c() }] }])
+        helper.registerAllowedMethod('parallel', [Map]) { Map t -> t.findAll { k, v -> k != 'failFast' }.each { k, v -> v() } }
+        helper.registerAllowedMethod('throttle', [List, Closure]) { List c, Closure b -> b() }
+        helper.registerAllowedMethod('node', [String, Closure]) { String l, Closure c -> c() }
+        helper.registerAllowedMethod('ws', [String, Closure]) { String d, Closure c -> c() }
+        helper.registerAllowedMethod('withEnv', [List, Closure]) { List e, Closure c -> c() }
+        helper.registerAllowedMethod('dir', [String, Closure]) { String d, Closure c -> c() }
+        helper.registerAllowedMethod('stage', [String, Closure]) { String n, Closure c -> stages << n; c() }
+        helper.registerAllowedMethod('checkout', [Map]) { Map m -> [GIT_BRANCH: 'origin/Q', GIT_COMMIT: '0123456789abcdef'] }
+        helper.registerAllowedMethod('checkout', [Object]) { o -> [GIT_BRANCH: 'origin/Q', GIT_COMMIT: '0123456789abcdef'] }
+        helper.registerAllowedMethod('pwd', []) { '/ws' }
+        helper.registerAllowedMethod('isUnix', []) { true }
+        helper.registerAllowedMethod('sh', [String]) { }
+        helper.registerAllowedMethod('writeFile', [Map]) { }
+        helper.registerAllowedMethod('fileExists', [String]) { true }
+        helper.registerAllowedMethod('archiveArtifacts', [Map]) { }
+        helper.registerAllowedMethod('sshPublisher', [Map]) { }
+        helper.registerAllowedMethod('sshPublisherDesc', [Map]) { Map m -> m }
+        helper.registerAllowedMethod('sshTransfer', [Map]) { Map m -> m }
+        script.call(addonParams)
+        return stages.findAll { it.startsWith('deploy (') }.collect { it.substring(8, it.length() - 1) }
+    }
+
+    @Test
+    void deploysEveryBuiltPlatformWhenTheJenkinsfileHasNoDeployList() {
+        assert deployedPlatforms([version: 'Q', platforms: ['android-armv7', 'osx-arm64', 'ios-aarch64']]) ==
+            ['android-armv7', 'osx-arm64']
+    }
+
+    @Test
+    void skipsUntickedPlatformsWhenTheJenkinsfileHasNoDeployList() {
+        assert deployedPlatforms([version: 'Q', platforms: ['android-armv7', 'osx-arm64']], [DEPLOY_OSX_ARM64: false]) ==
+            ['android-armv7']
+    }
+
+    @Test
+    void skipsUntickedPlatformsWhenTheJenkinsfileHasADeployList() {
+        assert deployedPlatforms([version: 'Q', platforms: ['android-armv7', 'osx-arm64'], deploy: ['android-armv7', 'osx-arm64']],
+            [DEPLOY_ANDROID_ARMV7: false]) == ['osx-arm64']
+    }
+
     @Test
     void runsWeeklyOnlyForTheDevelopmentVersionBranch() {
         binding.getVariable('env').BRANCH_NAME = 'Q'

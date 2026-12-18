@@ -65,7 +65,7 @@ def call(Map addonParams = [:])
 
 	def deployPlatforms = PLATFORMS_DEPLOY.findAll { p -> params[deployParamName(p)] != false }
 	def platforms = addonParams.containsKey('platforms') && addonParams.platforms.metaClass.respondsTo('each') && addonParams.platforms.every{ p -> p in PLATFORMS_VALID } ? addonParams.platforms : PLATFORMS_VALID.keySet()
-	def deploy = addonParams.containsKey('deploy') && addonParams.deploy.metaClass.respondsTo('each') ? addonParams.deploy.findAll{ d -> d in platforms && d in PLATFORMS_DEPLOY && d in deployPlatforms } : PLATFORMS_DEPLOY
+	def deploy = addonParams.containsKey('deploy') && addonParams.deploy.metaClass.respondsTo('each') ? addonParams.deploy.findAll{ d -> d in platforms && d in PLATFORMS_DEPLOY && d in deployPlatforms } : deployPlatforms
 	def addon = env.JOB_NAME.tokenize('/')[1]
 	/**
 	 * Definition in case if an addon source code contains several addons,
