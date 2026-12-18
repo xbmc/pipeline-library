@@ -40,7 +40,7 @@ def call(Map config = [:]) {
         agent {
             node {
                 label 'docker-android || docker-linux'
-                customWorkspace "workspace/${JOB_BASE_NAME}${WORKSPACESUFFIX}"
+                customWorkspace "${CUSTOM_WORKSPACE}"
             }
         }
 

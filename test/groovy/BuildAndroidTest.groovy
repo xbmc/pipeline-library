@@ -102,7 +102,7 @@ class BuildAndroidTest extends DeclarativePipelineTest {
         assert agents()[0].contains('/home/jenkins/jenkins-root/workspace/.ccacheAndroid_arm64:/home/jenkins/.ccache:rw')
         assert agents()[0].contains('-v /home/jenkins/android-tools/signing:/home/jenkins/android-tools/signing:ro')
         assert agents()[0].contains('-v /home/jenkins/jenkins-root/workspace/Android_arm64/.gradle:/home/jenkins/.gradle:rw')
-        assert workspaces == ['workspace/android-arm64-docker']
+        assert workspaces == ['']
     }
 
     @Test

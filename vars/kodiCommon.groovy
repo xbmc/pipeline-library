@@ -165,7 +165,9 @@ String branchSuffix(String targetBranch) {
  */
 void setEnvironment(Map config) {
   env.BUILDTHREADS = config.containsKey('buildthreads') && config.buildthreads <= 64 ? config.buildthreads : 64
-  env.WORKSPACESUFFIX = branchSuffix(env.ghprbTargetBranch ?: params.Revision)
+  // The node has the workspace of the job already, and asking for that name again gives '<job>@2'.
+  String suffix = branchSuffix(env.ghprbTargetBranch ?: params.Revision)
+  env.CUSTOM_WORKSPACE = suffix ? "workspace/${env.JOB_BASE_NAME}${suffix}" : ''
   env.TARBALLS_DIR = '$WORKSPACE/../xbmc-tarballs'
   env.CONFIGURATION = params.Configuration == 'Release' ? 'Release' : 'Debug'
   env.BUILD_CAUSE = env.BUILD_CAUSE ?: 'manual'

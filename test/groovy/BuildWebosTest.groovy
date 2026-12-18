@@ -96,7 +96,7 @@ class BuildWebosTest extends DeclarativePipelineTest {
         assert nodes() == ['Executing on agent [label:docker-android || docker-linux]']
         assert agents()[0].contains('reuseNode:true')
         assert agents()[0].contains('/home/jenkins/jenkins-root/workspace/.ccacheLinux_webos:/home/jenkins/.ccache:rw')
-        assert workspaces == ['workspace/webos-docker']
+        assert workspaces == ['']
     }
 
     @Test

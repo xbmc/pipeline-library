@@ -96,7 +96,7 @@ class BuildWasmTest extends DeclarativePipelineTest {
         assert nodes() == ['Executing on agent [label:docker-android || docker-linux]']
         assert agents()[0].contains('reuseNode:true')
         assert agents()[0].contains('/home/jenkins/jenkins-root/workspace/.ccacheWasm_wasm32:/home/jenkins/.ccache:rw')
-        assert workspaces == ['workspace/wasm-pipeline']
+        assert workspaces == ['']
     }
 
     @Test

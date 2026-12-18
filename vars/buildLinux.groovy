@@ -59,7 +59,7 @@ def call(Map config) {
         agent {
             node {
                 label 'docker-android || docker-linux'
-                customWorkspace "workspace/${JOB_BASE_NAME}${WORKSPACESUFFIX}"
+                customWorkspace "${CUSTOM_WORKSPACE}"
             }
         }
 
@@ -132,6 +132,7 @@ def call(Map config) {
                         when { expression { return env.RUN_TESTS == 'true' && allowTests } }
                         steps {
                             sh '''
+                              rm -f $WORKSPACE/gtestresults.xml
                               cd $WORKSPACE/build
                               make -j$BUILDTHREADS VERBOSE=1 kodi-test
                               if [ "$Configuration" != "Coverage" ]; then
@@ -141,6 +142,13 @@ def call(Map config) {
                               fi
                             '''
                         }
+                        post {
+                            always {
+                                script {
+                                    platformCommon.publishTests('gtestresults.xml')
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -148,9 +156,6 @@ def call(Map config) {
         post {
             always {
                 script {
-                    if (env.RUN_TESTS == 'true' && allowTests) {
-                        platformCommon.publishTests('gtestresults.xml')
-                    }
                     kodiCommon.publishResults(qualityGateThreshold)
                 }
             }

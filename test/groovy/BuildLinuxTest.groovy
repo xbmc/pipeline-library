@@ -102,7 +102,7 @@ class BuildLinuxTest extends DeclarativePipelineTest {
         assert nodes() == ['Executing on agent [label:docker-android || docker-linux]']
         assert agents()[0].contains('reuseNode:true')
         assert agents()[0].contains('/home/jenkins/jenkins-root/workspace/.ccacheLinux_x86_64:/home/jenkins/.ccache:rw')
-        assert workspaces == ['workspace/linux-x86_64-gl']
+        assert workspaces == ['']
     }
 
     @Test
@@ -167,7 +167,7 @@ class BuildLinuxTest extends DeclarativePipelineTest {
         script.call(arch: 'x86_64', rendersystem: 'gles')
         assert definitions.find { it.name == 'RENDERSYSTEM' }.choices == 'gles'
         assert binding.getVariable('env').CONFIGEXTRA.endsWith('--with-rendersystem=gles')
-        assert workspaces == ['workspace/linux-x86_64-gl']
+        assert workspaces == ['']
     }
 
     @Test
@@ -190,6 +190,14 @@ class BuildLinuxTest extends DeclarativePipelineTest {
         failures = 2
         script.call(arch: 'x86_64')
         assert binding.getVariable('currentBuild').result == 'FAILURE'
+    }
+
+    @Test
+    void removesTheOldTestResultsBeforeTheTestsRun() {
+        params.RUN_TESTS = 'true'
+        script.call(arch: 'x86_64')
+        String tests = scripts.find { it.contains('kodi-test --gtest_output') }
+        assert tests.indexOf('rm -f $WORKSPACE/gtestresults.xml') in 0..<tests.indexOf('make -j')
     }
 
     @Test
