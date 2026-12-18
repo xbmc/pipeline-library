@@ -183,12 +183,22 @@ class BuildLinuxTest extends DeclarativePipelineTest {
 
     @Test
     void publishesTheTestResultsAndFailsTheBuildOnAFailedTest() {
+        params.RUN_TESTS = 'true'
         script.call(arch: 'x86_64')
         assert junit == [[testResults: 'gtestresults.xml', checksName: 'Tests']]
         assert binding.getVariable('currentBuild').result != 'FAILURE'
         failures = 2
         script.call(arch: 'x86_64')
         assert binding.getVariable('currentBuild').result == 'FAILURE'
+    }
+
+    @Test
+    void publishesNoTestResultsWhenTheTestsDidNotRun() {
+        script.call(arch: 'x86_64')
+        assert junit.isEmpty()
+        params.RUN_TESTS = 'true'
+        script.call(arch: 'arm64')
+        assert junit.isEmpty()
     }
 
     @Test

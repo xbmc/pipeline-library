@@ -148,7 +148,9 @@ def call(Map config) {
         post {
             always {
                 script {
-                    platformCommon.publishTests('gtestresults.xml')
+                    if (env.RUN_TESTS == 'true' && allowTests) {
+                        platformCommon.publishTests('gtestresults.xml')
+                    }
                     kodiCommon.publishResults(qualityGateThreshold)
                 }
             }
