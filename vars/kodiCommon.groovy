@@ -178,14 +178,19 @@ void setEnvironment(Map config) {
   env.PULLREFSPEC = ''
 }
 
+/** A parameter's value as a boolean: a calling job passes booleans as strings, and 'false' is true in Groovy. */
+boolean isTrue(def value) {
+  return value == true || value?.toString()?.toLowerCase() == 'true'
+}
+
 /** Whether the build is to be uploaded: UPLOAD_RESULT, which a calling job may pass as an environment variable. */
 boolean uploadRequested() {
-  return (env.UPLOAD_RESULT == true || env.UPLOAD_RESULT == 'true' || env.UPLOAD_RESULT == 'True') ? true : params.UPLOAD_RESULT
+  return isTrue(env.UPLOAD_RESULT) || isTrue(params.UPLOAD_RESULT)
 }
 
 /** What every Kodi pipeline does after it: the add-on status, the warnings and the badge. */
 void publishResults(def qualityGateThreshold) {
-  if (params.BUILD_BINARY_ADDONS) {
+  if (isTrue(params.BUILD_BINARY_ADDONS)) {
     buildKodi.addonStatusBadge(env.WORKSPACE + '/cmake/addons/.success', env.WORKSPACE + '/cmake/addons/.failure')
   }
   recordIssues filters: [includeFile('xbmc/.*'), excludeFile('tools/depends/.*')], qualityGates: [[threshold: qualityGateThreshold, type: 'TOTAL', unstable: false]], tools: [clang()]

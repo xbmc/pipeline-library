@@ -35,6 +35,27 @@ class KodiCommonTest extends BasePipelineTest {
     }
 
     @Test
+    void readsBooleansPassedAsStrings() {
+        assert script.isTrue(true)
+        assert script.isTrue('true')
+        assert script.isTrue('True')
+        assert !script.isTrue(false)
+        assert !script.isTrue('false')
+        assert !script.isTrue(null)
+    }
+
+    @Test
+    void uploadsOnlyWhenUploadResultIsTrue() {
+        params.UPLOAD_RESULT = 'false'
+        assert !script.uploadRequested()
+        params.UPLOAD_RESULT = 'true'
+        assert script.uploadRequested()
+        params.UPLOAD_RESULT = false
+        binding.getVariable('env').UPLOAD_RESULT = 'true'
+        assert script.uploadRequested()
+    }
+
+    @Test
     void checksOutTheRevisionOfTheTrimmedRepository() {
         script.checkoutScm()
         assert binding.getVariable('env').GITHUB_REPO == 'lrusak'

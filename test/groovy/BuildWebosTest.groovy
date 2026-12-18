@@ -165,6 +165,24 @@ class BuildWebosTest extends DeclarativePipelineTest {
     }
 
     @Test
+    void skipsTheAddonsWhenTheJobPassesFalseAsAString() {
+        params.BUILD_BINARY_ADDONS = 'false'
+        script.call()
+        assert !scripts.any { it.contains('binary-addons') }
+        assert badges.isEmpty()
+    }
+
+    @Test
+    void doesNotUploadWhenTheJobPassesFalseAsAString() {
+        params.UPLOAD_RESULT = 'false'
+        script.call()
+        assert uploads.isEmpty()
+        params.UPLOAD_RESULT = 'true'
+        script.call()
+        assert uploads.size() == 1
+    }
+
+    @Test
     void uploadsToTheNightliesOnATimerBuild() {
         params.UPLOAD_RESULT = true
         binding.getVariable('env').BUILD_CAUSE = 'TIMERTRIGGER'
