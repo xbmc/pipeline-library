@@ -79,7 +79,6 @@ def call(Map config) {
   // The node's default workspace is workspace/<job>; asking for it again gives <job>@2
   String workspace = suffix ? "workspace/${env.JOB_BASE_NAME}${suffix}" : ''
   String path = "%WORKSPACE%\\tools\\buildsteps\\windows\\${dir}"
-  String agentLabel = upload ? "${p.label} && upload" : p.label
   String addons = p.uwp ? '*' : '^peripheral\\.joystick$'
   String addonsHelp = p.uwp ?
       'Addons to build. eg "pvr.iptvsimple inputstream.ffmpegdirect" to build those two addons only.' :
@@ -88,7 +87,7 @@ def call(Map config) {
   pipeline {
     agent {
       node {
-        label agentLabel
+        label p.label
         customWorkspace workspace
       }
     }
