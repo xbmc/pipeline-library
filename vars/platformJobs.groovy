@@ -5,6 +5,8 @@
 
 import groovy.transform.Field
 import hudson.model.Action
+import hudson.model.BooleanParameterDefinition
+import hudson.model.BooleanParameterValue
 import hudson.model.Cause
 import hudson.model.CauseAction
 import hudson.model.Job
@@ -146,7 +148,12 @@ Long schedule(String jobName, Map params, String pin, Run upstream, String pinRe
       values[d.name] = value
     }
   }
-  params.each { k, v -> values[k] = new StringParameterValue(k, v.toString()) }
+  // A boolean parameter must stay one: 'false' is true in a when condition, and 'true' does not
+  // equal true.
+  params.each { k, v ->
+    values[k] = definitions?.getParameterDefinition(k) instanceof BooleanParameterDefinition ?
+      new BooleanParameterValue(k, v.toString().toBoolean()) : new StringParameterValue(k, v.toString())
+  }
 
   List<Action> actions = [
     new ParametersAction(new ArrayList(values.values()), params.keySet()),
