@@ -109,7 +109,7 @@ class BuildWindowsTest extends DeclarativePipelineTest {
         assert scripts[0] == 'echo "TEMP: %TEMP%"\n%WORKSPACE%\\tools\\buildsteps\\windows\\x64\\prepare-env.bat'
         assert scripts[5].startsWith('set ghprbPullTitle=\n')
         assert scripts[5].endsWith('\n%WORKSPACE%\\tools\\buildsteps\\windows\\x64\\BuildSetup.bat nobinaryaddons noclean noprompt sh')
-        assert nodes() == ['win64 && upload']
+        assert nodes() == ['win64']
         assert environments == [['MAXTHREADS=24', 'TEMP=C:/ws/project/BuildDependencies/scripts/tmp',
             'TMP=C:/ws/project/BuildDependencies/scripts/tmp', 'TMPDIR=C:/ws/project/BuildDependencies/scripts/tmp',
             '_MSPDBSRV_ENDPOINT_=jenkins-WIN-64-pipeline-7', 'USE_LESSMSI=YES']]
@@ -153,7 +153,7 @@ class BuildWindowsTest extends DeclarativePipelineTest {
     void buildsOneAtATime() {
         script.call(platform: 'win32')
         assert oneAtATime == 1
-        assert nodes() == ['win32 && upload']
+        assert nodes() == ['win32']
     }
 
     @Test
@@ -275,7 +275,7 @@ mv upload/*Setup-*-x86.exe "/var/www/downloads/nightlies/windows/win32/master/"'
             'BuildSetup']
         assert scripts[3].contains('make-mingwlibs.bat noprompt clean sh\n)\n')
         assert scripts[4].contains('IF "%ADDONS%" == "*" (\n    %WORKSPACE%\\tools\\buildsteps\\windows\\x64-uwp\\make-addons.bat\n')
-        assert nodes() == ['winUWP && upload']
+        assert nodes() == ['winUWP']
         assert workspaces == ['']
         Map addons = definitions.find { it.name == 'ADDONS' }
         assert addons.defaultValue == '*'
