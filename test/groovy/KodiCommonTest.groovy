@@ -10,6 +10,7 @@ class KodiCommonTest extends BasePipelineTest {
     Map files = [:]
     Map written = [:]
     List publishers = []
+    int retries = 0
 
     @BeforeEach
     void setUp() {
@@ -18,7 +19,7 @@ class KodiCommonTest extends BasePipelineTest {
         binding.getVariable('env').putAll([WORKSPACE: '/ws', Revision: 'master', BUILD_HOST: 'x86_64-linux-gnu',
                                            CONFIGURATION: 'Debug', BUILD_NUMBER: '7'])
         helper.registerAllowedMethod('checkout', [Map]) { Map m -> checkouts << m; [GIT_COMMIT: '0123456789abcdef'] }
-        helper.registerAllowedMethod('retry', [Integer, Closure]) { Integer n, Closure body -> body() }
+        helper.registerAllowedMethod('retry', [Integer, Closure]) { Integer n, Closure body -> retries = n; body() }
         helper.registerAllowedMethod('sh', [String]) { String s -> scripts << s }
         helper.registerAllowedMethod('sh', [Map]) { Map m -> m.script.toString().startsWith('git rev-list') ? 'abc123\n' : '' }
         helper.registerAllowedMethod('readFile', [Map]) { Map m ->
@@ -119,6 +120,8 @@ class KodiCommonTest extends BasePipelineTest {
     @Test
     void uploadsToTheMirrorsAndMovesTheFiles() {
         script.upload('kodi-1-x86', 'kodi-1-x86.apk,kodi-1-x86.aab', 'test-builds', 'android/x86')
+        assert publishers[0].failOnError
+        assert retries == 3
         List<Map> descs = publishers[0].publishers
         assert descs*.configName == ['mirrors-upload', 'jenkins-move-kodi']
         assert descs[0].transfers == [[sourceFiles: 'kodi-1-x86*']]
