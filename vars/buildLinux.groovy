@@ -134,11 +134,8 @@ def call(Map config) {
                               rm -f $WORKSPACE/gtestresults.xml
                               cd $WORKSPACE/build
                               make -j$BUILDTHREADS VERBOSE=1 kodi-test
-                              if [ "$Configuration" != "Coverage" ]; then
-                                cd $WORKSPACE;build/kodi-test --gtest_output=xml:gtestresults.xml $FILTER_TESTS
-                              else
-                                cd $WORKSPACE/build;GTEST_OUTPUT="xml:$WORKSPACE/gtestresults.xml" make coverage
-                              fi
+                              cd $WORKSPACE
+                              build/kodi-test --gtest_output=xml:gtestresults.xml $FILTER_TESTS
                             '''
                         }
                         post {

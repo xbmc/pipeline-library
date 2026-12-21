@@ -175,6 +175,7 @@ class BuildLinuxTest extends DeclarativePipelineTest {
         params.RUN_TESTS = 'true'
         script.call(arch: 'x86_64', FILTER_TESTS: '-TestNetwork.PingHost')
         assert scripts.any { it.contains('kodi-test --gtest_output=xml:gtestresults.xml $FILTER_TESTS') }
+        assert !scripts.any { it.contains('coverage') }
         assert binding.getVariable('env').FILTER_TESTS == '--gtest_filter=-TestNetwork.PingHost'
         scripts.clear()
         script.call(arch: 'arm64')
