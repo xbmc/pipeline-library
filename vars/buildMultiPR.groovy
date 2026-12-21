@@ -154,7 +154,7 @@ done
 
 /** Starts a platform job, waits for it, and retries it as MultiJob does on a known failure. */
 String runPlatform(Map p, Map ghprb, String mergeSha, int prId) {
-  String result = platformJobs.run(p, jobParams(p, ghprb, prId), p.bare ? null : mergeSha, (p.retries ?: 1) as int).result
+  String result = platformJobs.run(p, jobParams(p, ghprb, prId), mergeSha, (p.retries ?: 1) as int).result
   platformJobs.markBranch(p.name, result)
   return result
 }
@@ -211,15 +211,13 @@ Map ghprbParams(int prId, Map pr) {
 @NonCPS
 Map jobParams(Map p, Map ghprb, int prId) {
   Map params = new LinkedHashMap(ghprb)
-  if (!p.bare) {
-    if (p.noRevision) {
-      params.ghprbPullId = prId.toString()
-    } else {
-      params.Revision = "PR${prId}".toString()
-    }
-    params.putAll(PR_PARAMS)
-    params.putAll(p.params ?: [:])
+  if (p.noRevision) {
+    params.ghprbPullId = prId.toString()
+  } else {
+    params.Revision = "PR${prId}".toString()
   }
+  params.putAll(PR_PARAMS)
+  params.putAll(p.params ?: [:])
   return params
 }
 
