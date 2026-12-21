@@ -1,5 +1,4 @@
 import hudson.plugins.throttleconcurrents.ThrottleJobProperty;
-import com.cwctravel.hudson.plugins.extended_choice_parameter.ExtendedChoiceParameterDefinition;
 
 /**
  * Simple wrapper step for building a plugin
@@ -59,14 +58,14 @@ def call(Map addonParams = [:])
 		pipelineTriggers(env.BRANCH_NAME == KODI_CURRENT_DEV_VERSION ? [cron('@weekly')] : null),
 		[$class: 'RebuildSettings', autoRebuild: false, rebuildDisabled: true],
 		[$class: 'ThrottleJobProperty', categories: [], limitOneJobWithMatchingParams: false, maxConcurrentPerNode: 0, maxConcurrentTotal: 1, paramsToUseForLimit: '', throttleEnabled: true, throttleOption: 'category'],
-		parameters([
-			extendedChoice('deployPlatforms', PLATFORMS_DEPLOY.join(','), PLATFORMS_DEPLOY.join(','), 'Platforms to deploy, deploy param from Jenkinsfile is always respected'),
-		])
+		parameters(PLATFORMS_DEPLOY.collect { p ->
+			booleanParam(name: deployParamName(p), defaultValue: true, description: "Deploy ${p}, deploy param from Jenkinsfile is always respected")
+		})
 	])
 
-	def deployPlatforms = params.deployPlatforms.tokenize(',')
+	def deployPlatforms = PLATFORMS_DEPLOY.findAll { p -> params[deployParamName(p)] != false }
 	def platforms = addonParams.containsKey('platforms') && addonParams.platforms.metaClass.respondsTo('each') && addonParams.platforms.every{ p -> p in PLATFORMS_VALID } ? addonParams.platforms : PLATFORMS_VALID.keySet()
-	def deploy = addonParams.containsKey('deploy') && addonParams.deploy.metaClass.respondsTo('each') ? addonParams.deploy.findAll{ d -> d in platforms && d in PLATFORMS_DEPLOY && d in deployPlatforms } : PLATFORMS_DEPLOY
+	def deploy = addonParams.containsKey('deploy') && addonParams.deploy.metaClass.respondsTo('each') ? addonParams.deploy.findAll{ d -> d in platforms && d in PLATFORMS_DEPLOY && d in deployPlatforms } : deployPlatforms
 	def addon = env.JOB_NAME.tokenize('/')[1]
 	/**
 	 * Definition in case if an addon source code contains several addons,
@@ -271,41 +270,9 @@ def runInBuildEnv(String platform, Closure body)
 	}
 }
 
-def extendedChoice(name, choices, defaultchoice, desc)
+def deployParamName(String platform)
 {
-	return new ExtendedChoiceParameterDefinition(
-	        name /* String name */,
-	        ExtendedChoiceParameterDefinition.PARAMETER_TYPE_MULTI_SELECT /* String type */,
-	        choices /* String value */,
-	        null /* String projectName */,
-	        null /* String propertyFile */,
-	        null /* String groovyScript */,
-	        null /* String groovyScriptFile */,
-	        null /* String bindings */,
-	        null /* String groovyClasspath */,
-	        null /* String propertyKey */,
-	        defaultchoice /* String defaultValue */,
-	        null /* String defaultPropertyFile */,
-	        null /* String defaultGroovyScript */,
-	        null /* String defaultGroovyScriptFile */,
-	        null /* String defaultBindings */,
-	        null /* String defaultGroovyClasspath */,
-	        null /* String defaultPropertyKey */,
-	        null /* String descriptionPropertyValue */,
-	        null /* String descriptionPropertyFile */,
-	        null /* String descriptionGroovyScript */,
-	        null /* String descriptionGroovyScriptFile */,
-	        null /* String descriptionBindings */,
-	        null /* String descriptionGroovyClasspath */,
-	        null /* String descriptionPropertyKey */,
-	        null /* String javascriptFile */,
-	        null /* String javascript */,
-	        false /* boolean saveJSONParameterToFile*/,
-	        false /* boolean quoteValue */,
-	        choices.tokenize(',').size(), /* int visibleItemCount */,
-	        desc /* String description */,
-	        null /* String multiSelectDelimiter */
-	)
+	return 'DEPLOY_' + platform.toUpperCase().replace('-', '_')
 }
 
 def slackNotifier(String buildResult, String platform)
