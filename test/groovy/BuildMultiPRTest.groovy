@@ -23,6 +23,7 @@ class BuildMultiPRTest extends BasePipelineTest {
     List scheduled = []
     List statuses = []
     List slack = []
+    List marks = []
     List stopped = []
     int reviews = 0
 
@@ -43,6 +44,14 @@ class BuildMultiPRTest extends BasePipelineTest {
         helper.registerAllowedMethod('sh', [Map]) { Map m -> m.returnStdout ? MERGE_SHA + '\n' : 0 }
         helper.registerAllowedMethod('waitUntil', [Map, Closure]) { Map m, Closure c -> while (!c()) {} }
         helper.registerAllowedMethod('slackSend', [Map]) { Map m -> slack << m }
+        helper.registerAllowedMethod('error', [String]) { String m -> throw new Exception(m) }
+        helper.registerAllowedMethod('catchError', [Map, Closure]) { Map m, Closure body ->
+            try {
+                body()
+            } catch (Exception e) {
+                marks << [m.stageResult, m.buildResult, e.message]
+            }
+        }
 
         jobs = loadScript('vars/platformJobs.groovy')
         binding.setVariable('platformJobs', jobs)
@@ -229,6 +238,14 @@ class BuildMultiPRTest extends BasePipelineTest {
         assert statuses.last() == ['headsha', 'FAILURE', 'Build finished. ']
         assert slack[0].color == 'warning'
         assert slack[0].message.contains(' Unstable after ')
+    }
+
+    @Test
+    void marksTheBranchOfAPlatformThatFailed() {
+        results['WIN-64-pipeline'] = ['FAILURE']
+        results['OSX-64-pipeline'] = ['UNSTABLE']
+        script.call()
+        assert marks.sort { it[2] } == [['FAILURE', null, 'WIN-64: FAILURE'], ['UNSTABLE', null, 'OSX-64: UNSTABLE']].sort { it[2] }
     }
 
     @Test

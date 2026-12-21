@@ -154,7 +154,9 @@ done
 
 /** Starts a platform job, waits for it, and retries it as MultiJob does on a known failure. */
 String runPlatform(Map p, Map ghprb, String mergeSha, int prId) {
-  return platformJobs.run(p, jobParams(p, ghprb, prId), p.bare ? null : mergeSha, (p.retries ?: 1) as int).result
+  String result = platformJobs.run(p, jobParams(p, ghprb, prId), p.bare ? null : mergeSha, (p.retries ?: 1) as int).result
+  platformJobs.markBranch(p.name, result)
+  return result
 }
 
 void setStatus(String sha, String state, String description) {
