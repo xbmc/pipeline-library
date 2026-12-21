@@ -88,6 +88,7 @@ class BuildWasmTest extends DeclarativePipelineTest {
         assert definitions*.name == ['Configuration', 'Revision', 'GITHUB_REPO', 'BUILD_BINARY_ADDONS', 'ADDONS',
                                      'UPLOAD_RESULT']
         assert oneAtATime == 1
+        assert definitions.findAll { it.name in ['Revision', 'ADDONS'] }*.trim == [true, true]
     }
 
     @Test

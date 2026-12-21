@@ -47,12 +47,12 @@ def call(Map config) {
 
         parameters {
             choice(name: 'Configuration', choices: ['Default', 'Debug', 'Release'], description: 'build type')
-            string(name: 'Revision', defaultValue: 'master', description: 'master')
-            string(name: 'GITHUB_REPO', defaultValue: 'xbmc', description: 'The repository/fork to build from. (e.g. the name of the GitHub user).')
+            string(name: 'Revision', defaultValue: 'master', trim: true, description: 'Revision (Branch/Tag/Commit)')
+            string(name: 'GITHUB_REPO', defaultValue: 'xbmc', description: 'The repository/fork to build from. (e.g. the name of the github user).')
             choice(name: 'RENDERSYSTEM', choices: renderSystemChoices, description: 'Render system to build for')
-            booleanParam(name: 'BUILD_BINARY_ADDONS', defaultValue: true, description: 'Whether binary addons should be built during or not.')
-            string(name: 'ADDONS', defaultValue: defaultAddons, description: 'Which binary addons should be built.')
-            booleanParam(name: 'RUN_TESTS', defaultValue: false, description: 'Turn this on if you want to build and run the xbmc unit tests based on  gtest. Only x86_64 runs them.')
+            booleanParam(name: 'BUILD_BINARY_ADDONS', defaultValue: true, description: 'Whether binary addons should be built or not.')
+            string(name: 'ADDONS', defaultValue: defaultAddons, trim: true, description: 'Which binary addons should be built.')
+            booleanParam(name: 'RUN_TESTS', defaultValue: false, description: 'Turn this on if you want to build and run the xbmc unit tests based on gtest. Only x86_64 runs them.')
         }
 
         agent {
@@ -75,7 +75,7 @@ def call(Map config) {
                     }
                 }
                 stages {
-                    stage('Checkout Scm') {
+                    stage('Checkout') {
                         steps {
                             script {
                                 kodiCommon.checkoutScm()
