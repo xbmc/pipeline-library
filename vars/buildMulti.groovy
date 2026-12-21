@@ -67,6 +67,7 @@ def call(Map config = [:]) {
           Map run = platformJobs.run(platform, jobParams(platform, current, cause), sha,
               platform.containsKey('retries') ? platform.retries as int : 1, "${current.GITHUB_REPO}/xbmc".toString())
           results[platform.name] = run.result
+          platformJobs.markBranch(platform.name, run.result)
           runs[platform.name] = run.runId
         }
       }

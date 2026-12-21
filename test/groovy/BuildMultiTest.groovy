@@ -22,6 +22,7 @@ class BuildMultiTest extends BasePipelineTest {
     // What each platform was started with, by name
     Map<String, Map> started = [:]
     Map<String, String> results = [:]
+    List marks = []
     List definitions
     List crons = []
     List slack = []
@@ -55,6 +56,14 @@ class BuildMultiTest extends BasePipelineTest {
         helper.registerAllowedMethod('ws', [String, Closure]) { String d, Closure body -> workspaces << d; body() }
         helper.registerAllowedMethod('sh', [Map]) { Map m -> m.returnStdout ? SHA + '\n' : 0 }
         helper.registerAllowedMethod('slackSend', [Map]) { Map m -> slack << m }
+        helper.registerAllowedMethod('error', [String]) { String m -> throw new Exception(m) }
+        helper.registerAllowedMethod('catchError', [Map, Closure]) { Map m, Closure body ->
+            try {
+                body()
+            } catch (Exception e) {
+                marks << [m.stageResult, m.buildResult, e.message]
+            }
+        }
 
         jobs = loadScript('vars/platformJobs.groovy')
         binding.setVariable('platformJobs', jobs)
@@ -231,6 +240,20 @@ class BuildMultiTest extends BasePipelineTest {
         results['OSX-64'] = 'UNSTABLE'
         script.call()
         assert result() == 'FAILURE'
+    }
+
+    @Test
+    void marksTheBranchesOfPlatformsThatDidNotSucceed() {
+        results['TVOS'] = 'FAILURE'
+        results['OSX-64'] = 'UNSTABLE'
+        script.call()
+        assert marks.sort { it[2] } == [['UNSTABLE', null, 'OSX-64: UNSTABLE'], ['FAILURE', null, 'TVOS: FAILURE']]
+    }
+
+    @Test
+    void marksNoBranchWhenEveryPlatformSucceeds() {
+        script.call()
+        assert marks.isEmpty()
     }
 
     @Test

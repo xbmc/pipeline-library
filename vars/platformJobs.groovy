@@ -121,6 +121,15 @@ Map run(Map p, Map params, String pin, int retries, String pinRepo = 'xbmc/xbmc'
   }
 }
 
+/** Shows a platform's branch as failed or unstable in the graph, without changing the build's result. */
+void markBranch(String name, String result) {
+  if (result != 'SUCCESS') {
+    catchError(buildResult: null, stageResult: result == 'UNSTABLE' ? 'UNSTABLE' : 'FAILURE') {
+      error("${name}: ${result}")
+    }
+  }
+}
+
 /** MultiJob's build result: FAILURE if any job did worse than UNSTABLE. */
 @NonCPS
 String combined(Collection results) {
