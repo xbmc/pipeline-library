@@ -59,20 +59,6 @@ class BuildKodiTest extends BasePipelineTest {
         assert unknownParameterError([(42): 'x']).startsWith("buildKodi: unknown parameter '42'. ")
     }
 
-    // isNdk21
-
-    @Test
-    void detectsTheNdk21Branch() {
-        binding.getVariable('env').NDK_VERSION = '21.4.7075529'
-        assert script.isNdk21('DEFAULT_NDK_VERSION="21e"\nDEFAULT_SDK_VERSION="30"')
-        assert !script.isNdk21('DEFAULT_NDK_VERSION="27c"')
-    }
-
-    @Test
-    void isNotNdk21WithoutADefault() {
-        assert !script.isNdk21('DEFAULT_SDK_VERSION="30"')
-    }
-
     // Delegation
 
     @Test

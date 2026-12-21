@@ -177,7 +177,7 @@ boolean uploadRequested() {
 /** What every Kodi pipeline does after it: the add-on status, the warnings and the badge. */
 void publishResults(def qualityGateThreshold) {
   if (isTrue(params.BUILD_BINARY_ADDONS)) {
-    buildKodi.addonStatusBadge(env.WORKSPACE + '/cmake/addons/.success', env.WORKSPACE + '/cmake/addons/.failure')
+    platformCommon.addonStatusBadge(env.WORKSPACE + '/cmake/addons/.success', env.WORKSPACE + '/cmake/addons/.failure')
   }
   recordIssues tools: [clang()], filters: [includeFile('xbmc/.*')],
       qualityGates: [[threshold: qualityGateThreshold, type: 'TOTAL', criticality: 'FAILURE']]

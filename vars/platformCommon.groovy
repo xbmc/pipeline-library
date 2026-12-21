@@ -79,3 +79,39 @@ void uploadToMirrors(List transfers) {
     echo "Upload failed: ${e.message}"
   }
 }
+
+/** Adds the status of the binary addon build to the build's summary, and marks it unstable if any failed. */
+def addonStatusBadge(pathesSuccess, pathesFailure) {
+
+    println '#------------- BINARY ADDON STATUS ----------------#'
+    if (fileExists(pathesSuccess)) {
+        addonsOk = readFile file: pathesSuccess
+        println 'addonsSucceeded: ' + addonsOk
+        manager.listener.logger.println 'GROOVY: binary addons succeeded marker exists!'
+        summary = manager.createSummary('accept.png')
+        summary.appendText('<h1>The following binary addons were built successfully:</h1><ul>', false)
+        addonsOk.split('\n').each {
+            line -> summary.appendText('<li><b>' + line + '</b></li>', false)
+        }
+        summary.appendText('</ul>', false)
+    } else {
+        println "addon status file ${pathesSuccess} not found"
+    }
+
+    if (fileExists(pathesFailure)) {
+        addonsFailed = readFile file: pathesFailure
+        println 'addonsFailed: ' + addonsFailed
+        manager.listener.logger.println 'GROOVY: binary addons failed marker exists!'
+        manager.addWarningBadge('Build of binary addons failed.')
+        summary = manager.createSummary('warning.gif')
+        summary.appendText('<h1>Build of binary addons failed. This is treated as non-fatal. Following addons failed to build:</h1><ul>', false, false, false, 'red')
+        addonsFailed.split('\n').each {
+            line -> summary.appendText('<li><b>' + line + '</b></li>', false)
+        }
+        summary.appendText('</ul>', false)
+        manager.buildUnstable()
+    } else {
+        println 'addonsFailed: none'
+    }
+    println '#--------------------------------------------------#'
+}

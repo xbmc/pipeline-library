@@ -29,8 +29,9 @@ class BuildLinuxTest extends DeclarativePipelineTest {
         super.setUp()
         TrackedBuild.install(binding)
         binding.setVariable('kodiCommon', loadScript('vars/kodiCommon.groovy'))
-        binding.setVariable('platformCommon', loadScript('vars/platformCommon.groovy'))
-        binding.setVariable('buildKodi', [addonStatusBadge: { a, b -> badges << [a, b] }])
+        def common = loadScript('vars/platformCommon.groovy')
+        common.metaClass.addonStatusBadge = { a, b -> badges << [a, b] }
+        binding.setVariable('platformCommon', common)
         binding.setVariable('params', params)
         binding.getVariable('env').putAll([JOB_BASE_NAME: 'linux-x86_64-gl', WORKSPACE: '/ws', BUILD_NUMBER: '7', Revision: 'master'])
 

@@ -87,7 +87,7 @@ def call(Map config) {
                         steps {
                             script {
                                 env.BUILD_HOST = arch.host
-                                if (buildKodi.isNdk21(readFile(file: "${env.WORKSPACE}/tools/buildsteps/defaultenv"))) {
+                                if (isNdk21(readFile(file: "${env.WORKSPACE}/tools/buildsteps/defaultenv"))) {
                                     ndkVer = '21.4.7075529'
                                 }
                                 env.CONFIGURATION = params.Configuration == 'Default' ? 'Release' : params.Configuration
@@ -175,4 +175,21 @@ def call(Map config) {
             }
         }
     }
+}
+
+@NonCPS
+def isNdk21(defenv) {
+    try {
+        def ndk_matcher = defenv =~ /DEFAULT_NDK_VERSION="(\S\S)\S"/
+        def default_ndk = ndk_matcher[0][1]
+        println "default_ndk: ${default_ndk}"
+        if (env.NDK_VERSION != "" && default_ndk == '21') {
+            println 'Detected NDK 21 branch'
+            return true
+        }
+    }
+    catch (error) {
+        println "Error reading default NDK from tools/buildsteps/defaultenv: ${error}"
+    }
+    return false
 }
