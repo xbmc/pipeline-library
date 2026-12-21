@@ -125,4 +125,29 @@ class KodiCommonTest extends BasePipelineTest {
         assert descs[1].transfers == [[execCommand:
             '/usr/local/bin/jenkins-move-kodi.sh kodi-1-x86.apk,kodi-1-x86.aab test-builds/android/x86']]
     }
+
+    @Test
+    void givesAReleaseBranchOfXbmcAWorkspaceOfItsOwn() {
+        params.putAll([GITHUB_REPO: 'xbmc', Revision: 'Piers'])
+        binding.getVariable('env').putAll([JOB_BASE_NAME: 'webos-docker'])
+        script.setEnvironment([:])
+        assert binding.getVariable('env').CUSTOM_WORKSPACE == 'workspace/webos-docker_Piers'
+    }
+
+    @Test
+    void givesAPullRequestToAReleaseBranchTheBranchsWorkspace() {
+        params.putAll([GITHUB_REPO: 'xbmc', Revision: 'PR1'])
+        binding.getVariable('env').putAll([JOB_BASE_NAME: 'webos-docker', ghprbGhRepository: 'xbmc/xbmc',
+                                           ghprbTargetBranch: 'Omega'])
+        script.setEnvironment([:])
+        assert binding.getVariable('env').CUSTOM_WORKSPACE == 'workspace/webos-docker_Omega'
+    }
+
+    @Test
+    void keepsAForksBranchOutOfTheReleaseBranchWorkspace() {
+        params.putAll([GITHUB_REPO: 'lrusak', Revision: 'Piers'])
+        binding.getVariable('env').putAll([JOB_BASE_NAME: 'webos-docker'])
+        script.setEnvironment([:])
+        assert binding.getVariable('env').CUSTOM_WORKSPACE == ''
+    }
 }
