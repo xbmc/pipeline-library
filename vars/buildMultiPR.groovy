@@ -211,11 +211,7 @@ Map ghprbParams(int prId, Map pr) {
 @NonCPS
 Map jobParams(Map p, Map ghprb, int prId) {
   Map params = new LinkedHashMap(ghprb)
-  if (p.noRevision) {
-    params.ghprbPullId = prId.toString()
-  } else {
-    params.Revision = "PR${prId}".toString()
-  }
+  params.Revision = "PR${prId}".toString()
   params.putAll(PR_PARAMS)
   params.putAll(p.params ?: [:])
   return params
