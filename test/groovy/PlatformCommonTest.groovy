@@ -11,10 +11,17 @@ class PlatformCommonTest extends BasePipelineTest {
     boolean unix = true
     String listed = ''
     List<String> listCommands = []
+    // What releaseBranch finds for a revision, and what it was asked about
+    String base
+    List<String> asked = []
 
     @BeforeEach
     void setUp() {
         super.setUp()
+        helper.registerAllowedMethod('releaseBranch', [String, String]) { String repo, String revision ->
+            asked << "${repo}:${revision}".toString()
+            base
+        }
         binding.getVariable('env').putAll([BUILD_NUMBER: '7', WORKSPACE: '/ws'])
         helper.registerAllowedMethod('retry', [Integer, Closure]) { Integer n, Closure body -> retries = n; body() }
         helper.registerAllowedMethod('checkout', [Map]) { Map scm -> checkouts << scm; [GIT_COMMIT: '0123456789abcdef'] }
@@ -33,6 +40,24 @@ class PlatformCommonTest extends BasePipelineTest {
         assert script.workspaceSuffix('xbmc', 'Piers', null, null) == '_Piers'
         assert script.workspaceSuffix('xbmc', 'master', null, null) == ''
         assert script.workspaceSuffix('lrusak', 'Piers', null, null) == ''
+    }
+
+    @Test
+    void suffixesABranchBasedOnAReleaseBranch() {
+        base = 'Piers'
+        assert script.workspaceSuffix('lrusak', 'feature', null, null) == '_Piers'
+        base = ''
+        assert script.workspaceSuffix('lrusak', 'feature', null, null) == ''
+        assert asked == ['lrusak:feature', 'lrusak:feature']
+    }
+
+    @Test
+    void asksForNoBaseWhenTheNameOrTheTargetBranchDecides() {
+        base = 'Piers'
+        assert script.workspaceSuffix('xbmc', 'Nexus', null, null) == '_Nexus'
+        assert script.workspaceSuffix('xbmc', 'PR1', 'xbmc/xbmc', 'Omega') == '_Omega'
+        assert script.workspaceSuffix('xbmc', 'PR1', 'xbmc/xbmc', 'master') == ''
+        assert asked.isEmpty()
     }
 
     @Test
