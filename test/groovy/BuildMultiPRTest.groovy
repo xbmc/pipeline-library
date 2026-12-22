@@ -203,11 +203,11 @@ class BuildMultiPRTest extends BasePipelineTest {
     }
 
     @Test
-    void passesWebosThePRAsGhprbPullId() {
+    void passesWebosThePRLikeTheOtherJobs() {
         script.call()
         Map webos = paramsOf('webos-docker')
         assert webos.pin == MERGE_SHA
-        assert !webos.params.containsKey('Revision')
+        assert webos.params.Revision == 'PR123'
         assert webos.params.ghprbPullId == '123'
         assert webos.params.qualityGateThreshold == '2'
     }

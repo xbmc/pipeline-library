@@ -31,7 +31,6 @@ import org.jenkinsci.plugins.workflow.steps.FlowInterruptedException
  * built by that job.
  *  - params: added to the row's;
  *  - retries: how often a known failure is retried, 1 by default;
- *  - noRevision: the PR as ghprbPullId instead of Revision (PR);
  *  - onlyOn, notOn: the target branches it is built for (PR); onlyOn also the revision it is built for (All).
  */
 @Field final List PLATFORMS = [
@@ -60,7 +59,7 @@ import org.jenkinsci.plugins.workflow.steps.FlowInterruptedException
   [name: 'WIN-UWP-64', job: 'WIN-UWP-64-pipeline', pr: [:], all: [:], choice: [:]],
   // Not in BuildMulti-PR, which had wasm disabled. The wasm port only exists on master.
   [name: 'wasm', job: 'wasm-pipeline', pr: [onlyOn: 'master'], all: [onlyOn: 'master']],
-  [name: 'webos-docker', job: 'webos-docker', pr: [noRevision: true, params: [qualityGateThreshold: '2']], all: [:],
+  [name: 'webos-docker', job: 'webos-docker', pr: [params: [qualityGateThreshold: '2']], all: [:],
    choice: [:]],
 ]
 
