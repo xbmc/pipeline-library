@@ -24,6 +24,7 @@ class BuildFreeBSDTest extends DeclarativePipelineTest {
     @BeforeEach
     void setUp() {
         super.setUp()
+        helper.registerAllowedMethod('releaseBranch', [String, String]) { String repo, String revision -> null }
         TrackedBuild.install(binding)
         common = loadScript('vars/platformCommon.groovy')
         binding.setVariable('platformCommon', common)

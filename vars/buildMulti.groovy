@@ -47,7 +47,9 @@ def call(Map config = [:]) {
 
   // The first build has no parameters yet, so it takes the defaults
   Map current = currentParams(params, defaultRevision)
-  platforms = platforms.findAll { !it.onlyOn || it.onlyOn == current.Revision }
+  String base = releaseBranch(current.GITHUB_REPO, current.Revision)
+  String built = base == null ? current.Revision : (base ?: 'master')
+  platforms = platforms.findAll { !it.onlyOn || it.onlyOn == built }
   if (isChoice) {
     platforms = ticked(platforms, params)
   }

@@ -6,8 +6,10 @@ import groovy.transform.Field
 
 @Field final List RELEASE_BRANCHES = ['Nexus', 'Omega', 'Piers']
 
-/** A workspace of its own for each release branch of xbmc's own repository, or a PR to one. */
-@NonCPS
+/**
+ * A workspace of its own for each release branch of xbmc's own repository, or a PR to one, or a branch
+ * based on one.
+ */
 String workspaceSuffix(String repo, String revision, String ghRepository, String targetBranch) {
   if (repo == 'xbmc' && revision in RELEASE_BRANCHES) {
     return '_' + revision
@@ -15,7 +17,8 @@ String workspaceSuffix(String repo, String revision, String ghRepository, String
   if (ghRepository == 'xbmc/xbmc' && targetBranch in RELEASE_BRANCHES) {
     return '_' + targetBranch
   }
-  return ''
+  String base = targetBranch ? null : releaseBranch(repo, revision)
+  return base in RELEASE_BRANCHES ? '_' + base : ''
 }
 
 /**
