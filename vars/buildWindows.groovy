@@ -148,7 +148,7 @@ void publishResults(Map p, String revision, boolean upload) {
   boolean built = currentBuild.currentResult in ['SUCCESS', 'UNSTABLE']
   // A missing package fails a build that hasn't already failed
   archiveArtifacts artifacts: p.packages, allowEmptyArchive: !built
-  buildKodi.addonStatusBadge("${env.WORKSPACE}/cmake/addons/.success", "${env.WORKSPACE}/cmake/addons/.failure")
+  platformCommon.addonStatusBadge("${env.WORKSPACE}/cmake/addons/.success", "${env.WORKSPACE}/cmake/addons/.failure")
   // As the freestyle jobs' upload, skipped once the build or its tests have failed
   if (upload && currentBuild.currentResult in ['SUCCESS', 'UNSTABLE']) {
     uploadPackages(p, revision)

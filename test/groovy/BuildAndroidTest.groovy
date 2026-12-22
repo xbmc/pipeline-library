@@ -26,9 +26,9 @@ class BuildAndroidTest extends DeclarativePipelineTest {
     void setUp() {
         super.setUp()
         binding.setVariable('kodiCommon', loadScript('vars/kodiCommon.groovy'))
-        binding.setVariable('platformCommon', loadScript('vars/platformCommon.groovy'))
-        def realBuildKodi = loadScript('vars/buildKodi.groovy')
-        binding.setVariable('buildKodi', [addonStatusBadge: { a, b -> badges << [a, b] }, isNdk21: { d -> realBuildKodi.isNdk21(d) }])
+        def common = loadScript('vars/platformCommon.groovy')
+        common.metaClass.addonStatusBadge = { a, b -> badges << [a, b] }
+        binding.setVariable('platformCommon', common)
         files['/ws/tools/buildsteps/defaultenv'] = 'DEFAULT_NDK_VERSION="28.2.13676358"'
         helper.registerAllowedMethod('withCredentials', [List, Closure]) { List l, Closure c -> c() }
         helper.registerAllowedMethod('string', [Map]) { Map m -> m }
@@ -55,12 +55,12 @@ class BuildAndroidTest extends DeclarativePipelineTest {
             files[m.file.toString()]
         }
         helper.registerAllowedMethod('writeFile', [Map], null)
-        helper.registerAllowedMethod('checkout', [Map]) { Map m -> [:] }
+        helper.registerAllowedMethod('checkout', [Map]) { Map m -> [GIT_COMMIT: '0123456789abcdef'] }
+        helper.registerAllowedMethod('retry', [Integer, Closure]) { Integer n, Closure body -> body() }
         helper.registerAllowedMethod('archiveArtifacts', [Map]) { Map m -> archived << m }
         helper.registerAllowedMethod('recordIssues', [Map]) { Map m -> issues << m }
         helper.registerAllowedMethod('clang', [], { -> 'clang' })
         helper.registerAllowedMethod('includeFile', [String]) { String f -> "include:${f}".toString() }
-        helper.registerAllowedMethod('excludeFile', [String]) { String f -> "exclude:${f}".toString() }
         helper.registerAllowedMethod('addEmbeddableBadgeConfiguration', [Map], null)
         helper.registerAllowedMethod('sshPublisher', [Map]) { Map m -> uploads << m }
         helper.registerAllowedMethod('sshPublisherDesc', [Map]) { Map m -> m }
@@ -89,7 +89,7 @@ class BuildAndroidTest extends DeclarativePipelineTest {
     void declaresOnlyTheParametersAndroidUses() {
         script.call(arch: 'arm64')
         assert definitions*.name == ['Configuration', 'Revision', 'GITHUB_REPO', 'NDK', 'BUILD_BINARY_ADDONS',
-                                     'ADDONS', 'UPLOAD_RESULT', 'PR']
+                                     'ADDONS', 'UPLOAD_RESULT']
         assert oneAtATime == 1
     }
 
@@ -237,8 +237,22 @@ class BuildAndroidTest extends DeclarativePipelineTest {
     @Test
     void recordsWarningsAndTheAddonStatus() {
         script.call(arch: 'arm64', qualityGateThreshold: 3)
-        assert issues[0].qualityGates == [[threshold: 3, type: 'TOTAL', unstable: false]]
-        assert issues[0].filters == ['include:xbmc/.*', 'exclude:tools/depends/.*']
+        assert issues[0].qualityGates == [[threshold: 3, type: 'TOTAL', criticality: 'FAILURE']]
+        assert issues[0].filters == ['include:xbmc/.*']
         assert badges == [['/ws/cmake/addons/.success', '/ws/cmake/addons/.failure']]
+    }
+
+    // isNdk21
+
+    @Test
+    void detectsTheNdk21Branch() {
+        binding.getVariable('env').NDK_VERSION = '21.4.7075529'
+        assert script.isNdk21('DEFAULT_NDK_VERSION="21e"\nDEFAULT_SDK_VERSION="30"')
+        assert !script.isNdk21('DEFAULT_NDK_VERSION="27c"')
+    }
+
+    @Test
+    void isNotNdk21WithoutADefault() {
+        assert !script.isNdk21('DEFAULT_SDK_VERSION="30"')
     }
 }

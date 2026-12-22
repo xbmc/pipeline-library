@@ -233,7 +233,7 @@ void publishResults(Map p, String revision, boolean upload) {
   if (p.symbols) {
     archiveArtifacts artifacts: p.symbols, allowEmptyArchive: true, followSymlinks: false
   }
-  buildKodi.addonStatusBadge("${env.WORKSPACE}/cmake/addons/.success", "${env.WORKSPACE}/cmake/addons/.failure")
+  platformCommon.addonStatusBadge("${env.WORKSPACE}/cmake/addons/.success", "${env.WORKSPACE}/cmake/addons/.failure")
   // The freestyle jobs' upload and warnings recorder skip failed builds
   if (built) {
     if (upload) {

@@ -33,11 +33,11 @@ class BuildDarwinTest extends DeclarativePipelineTest {
         super.setUp()
         TrackedBuild.install(binding)
         common = loadScript('vars/platformCommon.groovy')
+        common.metaClass.addonStatusBadge = { String ok, String failed -> badges << [ok, failed] }
         binding.setVariable('platformCommon', common)
         binding.getVariable('env').putAll([JOB_BASE_NAME: 'OSX-64-pipeline', BUILD_NUMBER: '7', WORKSPACE: '/ws'])
         helper.registerAllowedMethod('excludeCategory', [String]) { String c -> "exclude:${c}".toString() }
         binding.setVariable('params', params)
-        binding.setVariable('buildKodi', [addonStatusBadge: { String ok, String failed -> badges << [ok, failed] }])
 
         helper.registerAllowedMethod('error', [String]) { String m -> throw new Exception(m) }
         helper.registerAllowedMethod('buildDiscarder', [Object], null)

@@ -2,32 +2,13 @@
  * The stage bodies the Kodi build pipelines (buildKodi and the per-family ones) share.
  */
 
-/** Names the pull request to build, if any, and checks the revision out. */
+/** Names the pull request to build, if a trigger passed one, and checks the revision out. */
 void checkoutScm() {
   env.GITHUB_REPO = params.GITHUB_REPO.trim()
-
   if (env.ghprbPullId && env.ghprbPullId != 'null') {
     env.PULLID = env.ghprbPullId.trim()
-    echo "setting PULLID to ghprbPullId: ${env.PULLID}"
-  } else if (params.PR) {
-    env.PULLID = params.PR.trim()
-    echo "setting PULLID to params.PR: ${env.PULLID}"
   }
-  if (env.PULLID) {
-    env.Revision = "refs/remotes/${env.GITHUB_REPO}/pr/${env.PULLID}/merge"
-    echo "Building Pull Request: ${env.PULLID}, overriding Revision: ${env.Revision}"
-    env.PULLREFSPEC = "+refs/pull/${env.PULLID}/*:refs/remotes/origin/pr/${env.PULLID}/* +refs/pull/${env.PULLID}/*:refs/remotes/${env.GITHUB_REPO}/pr/${env.PULLID}/*"
-  }
-  echo "Building host: ${env.BUILD_HOST}  config: ${env.CONFIGURATION} revision: ${env.Revision} repo: ${env.GITHUB_REPO}"
-  checkout(
-    [$class: 'GitSCM', branches: [[name: "${env.Revision}"]],
-    browser: [$class: 'GithubWeb', repoUrl: "https://github.com/${env.GITHUB_REPO}/xbmc/"],
-      extensions: [[$class: 'CloneOption', noTags: false, reference: '$WORKSPACE/../kodi', shallow: false, timeout: 120],
-      [$class: 'CheckoutOption', timeout: 120], [$class: 'PruneStaleBranch']],
-      userRemoteConfigs: [[credentialsId: 'github-app-xbmc',
-        refspec: "+refs/heads/*:refs/remotes/origin/* +refs/heads/*:refs/remotes/${env.GITHUB_REPO}/* ${env.PULLREFSPEC}",
-        url: "https://github.com/${env.GITHUB_REPO}/xbmc.git"]]
-    ])
+  platformCommon.checkoutRevision(env.GITHUB_REPO, env.Revision, env.PULLID ?: null)
 }
 
 /** Sets BUILD_DEPENDS to 'no' if the depends of the last successful build match `verifyHash` and the tree's. */
@@ -86,30 +67,40 @@ void compileKodi() {
   '''
 }
 
-/** Sends the files `uploadFile` names to the mirrors and has them moved into `folder`/`subDir`. */
+/**
+ * Sends the files `uploadFile` names to the mirrors and has them moved into `folder`/`subDir`. Three tries,
+ * 30 seconds apart, and the build fails if the last one does.
+ */
 void upload(String uploadFile, String publishPattern, String folder, String subDir) {
   echo "uploading ${uploadFile}.*"
   echo "calling /usr/local/bin/jenkins-move-kodi.sh ${publishPattern} ${folder}/${subDir}"
-  sshPublisher(
-    publishers: [
-      sshPublisherDesc(
-        configName: 'mirrors-upload',
-        transfers: [
-          sshTransfer(
-            sourceFiles: "${uploadFile}*"
-          )
-        ]
-      ),
-      sshPublisherDesc(
-        configName: 'jenkins-move-kodi',
-        transfers: [
-          sshTransfer(
-            execCommand: "/usr/local/bin/jenkins-move-kodi.sh ${publishPattern} ${folder}/${subDir}"
-          )
-        ]
-      )
-    ]
-  )
+  int attempt = 0
+  retry(3) {
+    if (attempt++ > 0) {
+      sleep time: 30, unit: 'SECONDS'
+    }
+    sshPublisher(
+      failOnError: true,
+      publishers: [
+        sshPublisherDesc(
+          configName: 'mirrors-upload',
+          transfers: [
+            sshTransfer(
+              sourceFiles: "${uploadFile}*"
+            )
+          ]
+        ),
+        sshPublisherDesc(
+          configName: 'jenkins-move-kodi',
+          transfers: [
+            sshTransfer(
+              execCommand: "/usr/local/bin/jenkins-move-kodi.sh ${publishPattern} ${folder}/${subDir}"
+            )
+          ]
+        )
+      ]
+    )
+  }
 }
 
 /**
@@ -154,11 +145,6 @@ void validateParams(String caller, Map given, List validParams) {
   }
 }
 
-/** The workspace suffix of a release branch: one workspace per branch, as the freestyle jobs have. */
-String branchSuffix(String targetBranch) {
-  return ['Nexus', 'Omega', 'Piers'].contains(targetBranch) ? '_' + targetBranch : ''
-}
-
 /**
  * Sets the environment every Kodi pipeline starts with. `config` is the pipeline's named arguments
  * (buildthreads, addons).
@@ -166,7 +152,8 @@ String branchSuffix(String targetBranch) {
 void setEnvironment(Map config) {
   env.BUILDTHREADS = config.containsKey('buildthreads') && config.buildthreads <= 64 ? config.buildthreads : 64
   // The node has the workspace of the job already, and asking for that name again gives '<job>@2'.
-  String suffix = branchSuffix(env.ghprbTargetBranch ?: params.Revision)
+  String suffix = platformCommon.workspaceSuffix(params.GITHUB_REPO ?: 'xbmc', params.Revision ?: 'master',
+      env.ghprbGhRepository, env.ghprbTargetBranch)
   env.CUSTOM_WORKSPACE = suffix ? "workspace/${env.JOB_BASE_NAME}${suffix}" : ''
   env.TARBALLS_DIR = '$WORKSPACE/../xbmc-tarballs'
   env.CONFIGURATION = params.Configuration == 'Release' ? 'Release' : 'Debug'
@@ -175,7 +162,6 @@ void setEnvironment(Map config) {
   env.ADDONS = config.addons ?: params.ADDONS
   env.BUILD_BINARY_ADDONS = params.BUILD_BINARY_ADDONS
   env.PULLID = ''
-  env.PULLREFSPEC = ''
 }
 
 /** A parameter's value as a boolean: a calling job passes booleans as strings, and 'false' is true in Groovy. */
@@ -191,8 +177,9 @@ boolean uploadRequested() {
 /** What every Kodi pipeline does after it: the add-on status, the warnings and the badge. */
 void publishResults(def qualityGateThreshold) {
   if (isTrue(params.BUILD_BINARY_ADDONS)) {
-    buildKodi.addonStatusBadge(env.WORKSPACE + '/cmake/addons/.success', env.WORKSPACE + '/cmake/addons/.failure')
+    platformCommon.addonStatusBadge(env.WORKSPACE + '/cmake/addons/.success', env.WORKSPACE + '/cmake/addons/.failure')
   }
-  recordIssues filters: [includeFile('xbmc/.*'), excludeFile('tools/depends/.*')], qualityGates: [[threshold: qualityGateThreshold, type: 'TOTAL', unstable: false]], tools: [clang()]
+  recordIssues tools: [clang()], filters: [includeFile('xbmc/.*')],
+      qualityGates: [[threshold: qualityGateThreshold, type: 'TOTAL', criticality: 'FAILURE']]
   addEmbeddableBadgeConfiguration(id: '$BUILD_TAG')
 }

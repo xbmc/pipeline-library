@@ -29,8 +29,9 @@ class BuildLinuxTest extends DeclarativePipelineTest {
         super.setUp()
         TrackedBuild.install(binding)
         binding.setVariable('kodiCommon', loadScript('vars/kodiCommon.groovy'))
-        binding.setVariable('platformCommon', loadScript('vars/platformCommon.groovy'))
-        binding.setVariable('buildKodi', [addonStatusBadge: { a, b -> badges << [a, b] }])
+        def common = loadScript('vars/platformCommon.groovy')
+        common.metaClass.addonStatusBadge = { a, b -> badges << [a, b] }
+        binding.setVariable('platformCommon', common)
         binding.setVariable('params', params)
         binding.getVariable('env').putAll([JOB_BASE_NAME: 'linux-x86_64-gl', WORKSPACE: '/ws', BUILD_NUMBER: '7', Revision: 'master'])
 
@@ -54,14 +55,14 @@ class BuildLinuxTest extends DeclarativePipelineTest {
             files[m.file.toString()]
         }
         helper.registerAllowedMethod('writeFile', [Map], null)
-        helper.registerAllowedMethod('checkout', [Map]) { Map m -> [:] }
+        helper.registerAllowedMethod('checkout', [Map]) { Map m -> [GIT_COMMIT: '0123456789abcdef'] }
+        helper.registerAllowedMethod('retry', [Integer, Closure]) { Integer n, Closure body -> body() }
         helper.registerAllowedMethod('archiveArtifacts', [Map]) { Map m -> archived << m }
         helper.registerAllowedMethod('fileExists', [String]) { String f -> f == 'gtestresults.xml' }
         helper.registerAllowedMethod('junit', [Map]) { Map m -> junit << m; [failCount: failures] }
         helper.registerAllowedMethod('recordIssues', [Map]) { Map m -> issues << m }
         helper.registerAllowedMethod('clang', [], { -> 'clang' })
         helper.registerAllowedMethod('includeFile', [String]) { String f -> "include:${f}".toString() }
-        helper.registerAllowedMethod('excludeFile', [String]) { String f -> "exclude:${f}".toString() }
         helper.registerAllowedMethod('addEmbeddableBadgeConfiguration', [Map], null)
         helper.registerAllowedMethod('sshPublisher', [Map]) { Map m -> uploads << m }
         helper.registerAllowedMethod('sshPublisherDesc', [Map]) { Map m -> m }
@@ -90,7 +91,7 @@ class BuildLinuxTest extends DeclarativePipelineTest {
     void declaresOnlyTheParametersLinuxUses() {
         script.call(arch: 'x86_64')
         assert definitions*.name == ['Configuration', 'Revision', 'GITHUB_REPO', 'RENDERSYSTEM', 'BUILD_BINARY_ADDONS',
-                                     'ADDONS', 'RUN_TESTS', 'PR']
+                                     'ADDONS', 'RUN_TESTS']
         assert definitions.find { it.name == 'RENDERSYSTEM' }.choices == ['gles', 'gl']
         assert oneAtATime == 1
     }
@@ -175,6 +176,7 @@ class BuildLinuxTest extends DeclarativePipelineTest {
         params.RUN_TESTS = 'true'
         script.call(arch: 'x86_64', FILTER_TESTS: '-TestNetwork.PingHost')
         assert scripts.any { it.contains('kodi-test --gtest_output=xml:gtestresults.xml $FILTER_TESTS') }
+        assert !scripts.any { it.contains('coverage') }
         assert binding.getVariable('env').FILTER_TESTS == '--gtest_filter=-TestNetwork.PingHost'
         scripts.clear()
         script.call(arch: 'arm64')
@@ -234,8 +236,8 @@ class BuildLinuxTest extends DeclarativePipelineTest {
     @Test
     void recordsWarningsAndTheAddonStatus() {
         script.call(arch: 'x86_64', qualityGateThreshold: 3)
-        assert issues[0].qualityGates == [[threshold: 3, type: 'TOTAL', unstable: false]]
-        assert issues[0].filters == ['include:xbmc/.*', 'exclude:tools/depends/.*']
+        assert issues[0].qualityGates == [[threshold: 3, type: 'TOTAL', criticality: 'FAILURE']]
+        assert issues[0].filters == ['include:xbmc/.*']
         assert badges == [['/ws/cmake/addons/.success', '/ws/cmake/addons/.failure']]
     }
 }

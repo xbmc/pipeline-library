@@ -10,14 +10,16 @@ class KodiCommonTest extends BasePipelineTest {
     Map files = [:]
     Map written = [:]
     List publishers = []
+    int retries = 0
 
     @BeforeEach
     void setUp() {
         super.setUp()
         binding.setVariable('params', params)
         binding.getVariable('env').putAll([WORKSPACE: '/ws', Revision: 'master', BUILD_HOST: 'x86_64-linux-gnu',
-                                           CONFIGURATION: 'Debug', PULLREFSPEC: ''])
-        helper.registerAllowedMethod('checkout', [Map]) { Map m -> checkouts << m; [:] }
+                                           CONFIGURATION: 'Debug', BUILD_NUMBER: '7'])
+        helper.registerAllowedMethod('checkout', [Map]) { Map m -> checkouts << m; [GIT_COMMIT: '0123456789abcdef'] }
+        helper.registerAllowedMethod('retry', [Integer, Closure]) { Integer n, Closure body -> retries = n; body() }
         helper.registerAllowedMethod('sh', [String]) { String s -> scripts << s }
         helper.registerAllowedMethod('sh', [Map]) { Map m -> m.script.toString().startsWith('git rev-list') ? 'abc123\n' : '' }
         helper.registerAllowedMethod('readFile', [Map]) { Map m ->
@@ -31,6 +33,7 @@ class KodiCommonTest extends BasePipelineTest {
         helper.registerAllowedMethod('sshPublisher', [Map]) { Map m -> publishers << m }
         helper.registerAllowedMethod('sshPublisherDesc', [Map]) { Map m -> m }
         helper.registerAllowedMethod('sshTransfer', [Map]) { Map m -> m }
+        binding.setVariable('platformCommon', loadScript('vars/platformCommon.groovy'))
         script = loadScript('vars/kodiCommon.groovy')
     }
 
@@ -62,31 +65,24 @@ class KodiCommonTest extends BasePipelineTest {
         assert checkouts[0].branches == [[name: 'master']]
         assert checkouts[0].userRemoteConfigs[0].url == 'https://github.com/lrusak/xbmc.git'
         assert !binding.getVariable('env').PULLID
+        assert !checkouts[0].userRemoteConfigs[0].refspec.contains('refs/pull')
     }
 
     @Test
-    void buildsThePullRequestOfTheTriggerOverTheParameter() {
+    void fetchesThePullRequestRefsOfATriggeredBuild() {
         binding.getVariable('env').putAll([ghprbPullId: '123 '])
-        params.PR = '999'
         script.checkoutScm()
         assert binding.getVariable('env').PULLID == '123'
-        assert checkouts[0].branches == [[name: 'refs/remotes/lrusak/pr/123/merge']]
+        assert checkouts[0].branches == [[name: 'master']]
         assert checkouts[0].userRemoteConfigs[0].refspec.endsWith(
             '+refs/pull/123/*:refs/remotes/origin/pr/123/* +refs/pull/123/*:refs/remotes/lrusak/pr/123/*')
-    }
-
-    @Test
-    void buildsThePullRequestParameter() {
-        params.PR = ' 456 '
-        script.checkoutScm()
-        assert checkouts[0].branches == [[name: 'refs/remotes/lrusak/pr/456/merge']]
     }
 
     @Test
     void ignoresAPullRequestIdOfNull() {
         binding.getVariable('env').putAll([ghprbPullId: 'null'])
         script.checkoutScm()
-        assert checkouts[0].branches == [[name: 'master']]
+        assert !binding.getVariable('env').PULLID
     }
 
     @Test
@@ -124,10 +120,37 @@ class KodiCommonTest extends BasePipelineTest {
     @Test
     void uploadsToTheMirrorsAndMovesTheFiles() {
         script.upload('kodi-1-x86', 'kodi-1-x86.apk,kodi-1-x86.aab', 'test-builds', 'android/x86')
+        assert publishers[0].failOnError
+        assert retries == 3
         List<Map> descs = publishers[0].publishers
         assert descs*.configName == ['mirrors-upload', 'jenkins-move-kodi']
         assert descs[0].transfers == [[sourceFiles: 'kodi-1-x86*']]
         assert descs[1].transfers == [[execCommand:
             '/usr/local/bin/jenkins-move-kodi.sh kodi-1-x86.apk,kodi-1-x86.aab test-builds/android/x86']]
+    }
+
+    @Test
+    void givesAReleaseBranchOfXbmcAWorkspaceOfItsOwn() {
+        params.putAll([GITHUB_REPO: 'xbmc', Revision: 'Piers'])
+        binding.getVariable('env').putAll([JOB_BASE_NAME: 'webos-docker'])
+        script.setEnvironment([:])
+        assert binding.getVariable('env').CUSTOM_WORKSPACE == 'workspace/webos-docker_Piers'
+    }
+
+    @Test
+    void givesAPullRequestToAReleaseBranchTheBranchsWorkspace() {
+        params.putAll([GITHUB_REPO: 'xbmc', Revision: 'PR1'])
+        binding.getVariable('env').putAll([JOB_BASE_NAME: 'webos-docker', ghprbGhRepository: 'xbmc/xbmc',
+                                           ghprbTargetBranch: 'Omega'])
+        script.setEnvironment([:])
+        assert binding.getVariable('env').CUSTOM_WORKSPACE == 'workspace/webos-docker_Omega'
+    }
+
+    @Test
+    void keepsAForksBranchOutOfTheReleaseBranchWorkspace() {
+        params.putAll([GITHUB_REPO: 'lrusak', Revision: 'Piers'])
+        binding.getVariable('env').putAll([JOB_BASE_NAME: 'webos-docker'])
+        script.setEnvironment([:])
+        assert binding.getVariable('env').CUSTOM_WORKSPACE == ''
     }
 }

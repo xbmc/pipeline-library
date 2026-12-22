@@ -32,12 +32,12 @@ class BuildWindowsTest extends DeclarativePipelineTest {
         super.setUp()
         TrackedBuild.install(binding)
         common = loadScript('vars/platformCommon.groovy')
+        common.metaClass.addonStatusBadge = { String ok, String failed -> badges << [ok, failed] }
         binding.setVariable('platformCommon', common)
         binding.getVariable('env').putAll([JOB_BASE_NAME: 'WIN-64-pipeline', BUILD_NUMBER: '7', WORKSPACE: 'C:/ws',
             BUILD_TAG: 'jenkins-WIN-64-pipeline-7'])
         binding.getVariable('currentBuild').currentResult = 'SUCCESS'
         binding.setVariable('params', params)
-        binding.setVariable('buildKodi', [addonStatusBadge: { String ok, String failed -> badges << [ok, failed] }])
 
         helper.registerAllowedMethod('error', [String]) { String m -> throw new Exception(m) }
         helper.registerAllowedMethod('buildDiscarder', [Object], null)

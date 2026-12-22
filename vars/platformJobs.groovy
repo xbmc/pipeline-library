@@ -31,14 +31,13 @@ import org.jenkinsci.plugins.workflow.steps.FlowInterruptedException
  * built by that job.
  *  - params: added to the row's;
  *  - retries: how often a known failure is retried, 1 by default;
- *  - bare: only the ghprb parameters and no pinned commit (PR);
  *  - noRevision: the PR as ghprbPullId instead of Revision (PR);
  *  - onlyOn, notOn: the target branches it is built for (PR); onlyOn also the revision it is built for (All).
  */
 @Field final List PLATFORMS = [
   [name: 'android-arm-docker', job: 'android-arm-docker', pr: [:], all: [:], choice: [:]],
   [name: 'android-arm64-docker', job: 'android-arm64-docker', pr: [:], all: [:], choice: [:]],
-  [name: 'android-x86-docker', job: 'android-x86-docker', pr: [bare: true], all: [:], choice: [:]],
+  [name: 'android-x86-docker', job: 'android-x86-docker', pr: [:], all: [:], choice: [:]],
   // FreeBSD builds aren't uploaded, like the Linux ones. Its add-ons are left off in Choice until it
   // is known whether they build.
   [name: 'FreeBSD', job: 'FreeBSD-pipeline', params: [UPLOAD_RESULT: 'false'], all: [:],

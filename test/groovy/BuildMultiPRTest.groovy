@@ -191,14 +191,15 @@ class BuildMultiPRTest extends BasePipelineTest {
     }
 
     @Test
-    void startsAndroidX86WithOnlyTheGhprbParameters() {
+    void pinsAndroidX86LikeTheOtherAndroidJobs() {
         script.call()
         Map x86 = paramsOf('android-x86-docker')
-        assert x86.pin == null
+        assert x86.pin == MERGE_SHA
+        assert x86.params.Revision == 'PR123'
         assert x86.params.ghprbPullId == '123'
+        assert x86.params.GITHUB_REPO == 'xbmc'
+        assert x86.params.UPLOAD_RESULT == 'false'
         assert x86.params.BUILD_BINARY_ADDONS == 'false'
-        assert !x86.params.containsKey('Revision')
-        assert !x86.params.containsKey('GITHUB_REPO')
     }
 
     @Test

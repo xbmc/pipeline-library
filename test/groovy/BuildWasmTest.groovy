@@ -26,8 +26,9 @@ class BuildWasmTest extends DeclarativePipelineTest {
     void setUp() {
         super.setUp()
         binding.setVariable('kodiCommon', loadScript('vars/kodiCommon.groovy'))
-        binding.setVariable('platformCommon', loadScript('vars/platformCommon.groovy'))
-        binding.setVariable('buildKodi', [addonStatusBadge: { a, b -> badges << [a, b] }])
+        def common = loadScript('vars/platformCommon.groovy')
+        common.metaClass.addonStatusBadge = { a, b -> badges << [a, b] }
+        binding.setVariable('platformCommon', common)
         binding.setVariable('params', params)
         binding.getVariable('env').putAll([JOB_BASE_NAME: 'wasm-pipeline', WORKSPACE: '/ws', BUILD_NUMBER: '7', Revision: 'master'])
 
@@ -51,12 +52,12 @@ class BuildWasmTest extends DeclarativePipelineTest {
             files[m.file.toString()]
         }
         helper.registerAllowedMethod('writeFile', [Map], null)
-        helper.registerAllowedMethod('checkout', [Map]) { Map m -> [:] }
+        helper.registerAllowedMethod('checkout', [Map]) { Map m -> [GIT_COMMIT: '0123456789abcdef'] }
+        helper.registerAllowedMethod('retry', [Integer, Closure]) { Integer n, Closure body -> body() }
         helper.registerAllowedMethod('archiveArtifacts', [Map]) { Map m -> archived << m }
         helper.registerAllowedMethod('recordIssues', [Map]) { Map m -> issues << m }
         helper.registerAllowedMethod('clang', [], { -> 'clang' })
         helper.registerAllowedMethod('includeFile', [String]) { String f -> "include:${f}".toString() }
-        helper.registerAllowedMethod('excludeFile', [String]) { String f -> "exclude:${f}".toString() }
         helper.registerAllowedMethod('addEmbeddableBadgeConfiguration', [Map], null)
         helper.registerAllowedMethod('sshPublisher', [Map]) { Map m -> uploads << m }
         helper.registerAllowedMethod('sshPublisherDesc', [Map]) { Map m -> m }
@@ -85,8 +86,9 @@ class BuildWasmTest extends DeclarativePipelineTest {
     void declaresOnlyTheParametersWasmUses() {
         script.call()
         assert definitions*.name == ['Configuration', 'Revision', 'GITHUB_REPO', 'BUILD_BINARY_ADDONS', 'ADDONS',
-                                     'UPLOAD_RESULT', 'PR']
+                                     'UPLOAD_RESULT']
         assert oneAtATime == 1
+        assert definitions.findAll { it.name in ['Revision', 'ADDONS'] }*.trim == [true, true]
     }
 
     @Test
@@ -194,8 +196,8 @@ class BuildWasmTest extends DeclarativePipelineTest {
     @Test
     void recordsWarningsAndTheAddonStatus() {
         script.call(qualityGateThreshold: 3)
-        assert issues[0].qualityGates == [[threshold: 3, type: 'TOTAL', unstable: false]]
-        assert issues[0].filters == ['include:xbmc/.*', 'exclude:tools/depends/.*']
+        assert issues[0].qualityGates == [[threshold: 3, type: 'TOTAL', criticality: 'FAILURE']]
+        assert issues[0].filters == ['include:xbmc/.*']
         assert badges == [['/ws/cmake/addons/.success', '/ws/cmake/addons/.failure']]
     }
 }
