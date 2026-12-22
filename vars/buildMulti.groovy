@@ -162,11 +162,16 @@ Map addonBadges(Map runs) {
   runs.each { column, runId ->
     Run run = runId ? Run.fromExternalizableId(runId) : null
     if (run != null) {
-      badges[column] = run.getAllActions()
-          .findAll { it.getClass().name == 'com.jenkinsci.plugins.badge.action.BadgeSummaryAction' }*.text
+      badges[column] = summaryTexts(run.getAllActions())
     }
   }
   return badges
+}
+
+/** manager.createSummary adds groovy-postbuild's AppendTextBadgeSummaryAction, not the badge plugin's class. */
+@NonCPS
+List summaryTexts(List actions) {
+  return actions.findAll { it.getClass().name.endsWith('BadgeSummaryAction') }*.text
 }
 
 /**

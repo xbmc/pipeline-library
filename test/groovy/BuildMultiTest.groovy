@@ -306,6 +306,13 @@ class BuildMultiTest extends BasePipelineTest {
     }
 
     @Test
+    void readsTheSummariesThePlatformBuildsAdd() {
+        List actions = [new AppendTextBadgeSummaryAction(text: 'groovy-postbuild'),
+            new BadgeSummaryAction(text: 'badge'), new OtherAction(text: 'other')]
+        assert script.summaryTexts(actions) == ['groovy-postbuild', 'badge']
+    }
+
+    @Test
     void publishesTheAddonTables() {
         script.metaClass.addonBadges = { Map runs ->
             assert runs.keySet() == ALL as Set
@@ -326,3 +333,9 @@ class BuildMultiTest extends BasePipelineTest {
         assert columns == ['IOS-ARM64']
     }
 }
+
+class AppendTextBadgeSummaryAction { String text }
+
+class BadgeSummaryAction { String text }
+
+class OtherAction { String text }
