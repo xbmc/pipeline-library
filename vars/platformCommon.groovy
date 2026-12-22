@@ -40,7 +40,7 @@ Map checkoutRevision(String repo, String revision, String pullId) {
         [$class: 'PruneStaleBranch'],
       ]])
   }
-  currentBuild.displayName = "${repo}-${revision}-${scm.GIT_COMMIT.take(7)}-#${env.BUILD_NUMBER}"
+  currentBuild.displayName = "${repo}-${pullId ? "PR${pullId}" : revision}-${scm.GIT_COMMIT.take(7)}-#${env.BUILD_NUMBER}"
   return scm
 }
 

@@ -45,6 +45,14 @@ class PlatformCommonTest extends BasePipelineTest {
     }
 
     @Test
+    void namesAPullRequestBuildAfterThePullRequest() {
+        script.checkoutRevision('xbmc', 'master', '123')
+        assert binding.getVariable('currentBuild').displayName == 'xbmc-PR123-0123456-#7'
+        script.checkoutRevision('xbmc', 'PR123', '123')
+        assert binding.getVariable('currentBuild').displayName == 'xbmc-PR123-0123456-#7'
+    }
+
+    @Test
     void fetchesThePullRequestRefsOnlyForAPullRequest() {
         script.checkoutRevision('xbmc', 'PR123', '123')
         assert checkouts[0].userRemoteConfigs[0].refspec.contains('+refs/pull/123/*:refs/remotes/origin/pr/123/*')
