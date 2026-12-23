@@ -52,6 +52,7 @@ class BuildFreeBSDTest extends DeclarativePipelineTest {
         helper.registerAllowedMethod('archiveArtifacts', [Map], null)
         helper.registerAllowedMethod('clang', [], { -> 'clang' })
         helper.registerAllowedMethod('includeFile', [String]) { String f -> "include:${f}".toString() }
+        helper.registerAllowedMethod('excludeFile', [String]) { String f -> "exclude:${f}".toString() }
         helper.registerAllowedMethod('recordIssues', [Map]) { Map m -> issues << m }
 
         script = loadScript('vars/buildFreeBSD.groovy')
@@ -112,7 +113,7 @@ class BuildFreeBSDTest extends DeclarativePipelineTest {
         script.call()
         assert junit == [[testResults: 'gtestresults.xml', checksName: 'Tests']]
         assert issues.size() == 1
-        assert issues[0].filters == ['include:xbmc/.*']
+        assert issues[0].filters == ['include:xbmc/.*', 'exclude:.*/tools/depends/.*']
         assert issues[0].qualityGates == [[threshold: 2, type: 'TOTAL', criticality: 'FAILURE']]
     }
 
