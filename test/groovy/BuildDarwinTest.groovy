@@ -79,6 +79,7 @@ class BuildDarwinTest extends DeclarativePipelineTest {
         helper.registerAllowedMethod('archiveArtifacts', [Map]) { Map m -> archived << m }
         helper.registerAllowedMethod('clang', [], { -> 'clang' })
         helper.registerAllowedMethod('includeFile', [String]) { String f -> "include:${f}".toString() }
+        helper.registerAllowedMethod('excludeFile', [String]) { String f -> "exclude:${f}".toString() }
         helper.registerAllowedMethod('recordIssues', [Map]) { Map m -> issues << m }
         helper.registerAllowedMethod('sshTransfer', [Map]) { Map m -> m }
         helper.registerAllowedMethod('sshPublisherDesc', [Map]) { Map m -> m }
@@ -314,7 +315,7 @@ mv upload/*x86_64.dmg "/var/www/downloads/nightlies/osx/x86_64/master/"'''
             [artifacts: 'tools/darwin/packaging/*ios/*_symbols.txz', allowEmptyArchive: true, followSymlinks: false]]
         assert uploads[0].publishers[0].transfers[0].execCommand ==
             'mv upload/*-ios64.{deb,ipa} /var/www/downloads/test-builds/darwin/ios-arm64/'
-        assert issues[0].filters == ['exclude:-Wshorten-64-to-32', 'include:xbmc/.*']
+        assert issues[0].filters == ['exclude:-Wshorten-64-to-32', 'include:xbmc/.*', 'exclude:.*/tools/depends/.*']
         assert issues[0].qualityGates == [[threshold: 11, type: 'TOTAL', criticality: 'FAILURE']]
     }
 
@@ -327,7 +328,7 @@ mv upload/*x86_64.dmg "/var/www/downloads/nightlies/osx/x86_64/master/"'''
         assert definitions.find { it.name == 'UPLOAD_RESULT' }.defaultValue == false
         assert uploads.isEmpty()
         assert archived == [[artifacts: 'tools/darwin/packaging/tvos/*tvos*.deb', allowEmptyArchive: false]]
-        assert issues[0].filters == ['exclude:-Wshorten-64-to-32', 'include:xbmc/.*']
+        assert issues[0].filters == ['exclude:-Wshorten-64-to-32', 'include:xbmc/.*', 'exclude:.*/tools/depends/.*']
         assert !issues[0].containsKey('qualityGates')
     }
 

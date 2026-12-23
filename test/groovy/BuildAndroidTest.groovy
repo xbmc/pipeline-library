@@ -61,6 +61,7 @@ class BuildAndroidTest extends DeclarativePipelineTest {
         helper.registerAllowedMethod('recordIssues', [Map]) { Map m -> issues << m }
         helper.registerAllowedMethod('clang', [], { -> 'clang' })
         helper.registerAllowedMethod('includeFile', [String]) { String f -> "include:${f}".toString() }
+        helper.registerAllowedMethod('excludeFile', [String]) { String f -> "exclude:${f}".toString() }
         helper.registerAllowedMethod('addEmbeddableBadgeConfiguration', [Map], null)
         helper.registerAllowedMethod('sshPublisher', [Map]) { Map m -> uploads << m }
         helper.registerAllowedMethod('sshPublisherDesc', [Map]) { Map m -> m }
@@ -238,7 +239,7 @@ class BuildAndroidTest extends DeclarativePipelineTest {
     void recordsWarningsAndTheAddonStatus() {
         script.call(arch: 'arm64', qualityGateThreshold: 3)
         assert issues[0].qualityGates == [[threshold: 3, type: 'TOTAL', criticality: 'FAILURE']]
-        assert issues[0].filters == ['include:xbmc/.*']
+        assert issues[0].filters == ['include:xbmc/.*', 'exclude:.*/tools/depends/.*']
         assert badges == [['/ws/cmake/addons/.success', '/ws/cmake/addons/.failure']]
     }
 

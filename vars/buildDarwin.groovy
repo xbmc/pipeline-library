@@ -244,7 +244,10 @@ void publishResults(Map p, String revision, boolean upload) {
 }
 
 void recordWarnings(Map p) {
-  List filters = p.mac ? [includeFile('xbmc/.*')] : [excludeCategory('-Wshorten-64-to-32'), includeFile('xbmc/.*')]
+  List filters = [includeFile('xbmc/.*'), excludeFile('.*/tools/depends/.*')]
+  if (!p.mac) {
+    filters = [excludeCategory('-Wshorten-64-to-32')] + filters
+  }
   if (p.qualityGate) {
     recordIssues tools: [clang()], filters: filters,
         qualityGates: [[threshold: p.qualityGate, type: 'TOTAL', criticality: 'FAILURE']]

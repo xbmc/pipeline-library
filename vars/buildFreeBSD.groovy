@@ -96,7 +96,7 @@ def call() {
 void publishResults() {
   platformCommon.publishTests('gtestresults.xml')
   if (currentBuild.currentResult in ['SUCCESS', 'UNSTABLE']) {
-    recordIssues tools: [clang()], filters: [includeFile('xbmc/.*')],
+    recordIssues tools: [clang()], filters: [includeFile('xbmc/.*'), excludeFile('.*/tools/depends/.*')],
         qualityGates: [[threshold: 2, type: 'TOTAL', criticality: 'FAILURE']]
   }
 }
