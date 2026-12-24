@@ -91,8 +91,9 @@ class BuildLinuxTest extends DeclarativePipelineTest {
     @Test
     void declaresOnlyTheParametersLinuxUses() {
         script.call(arch: 'x86_64')
-        assert definitions*.name == ['Configuration', 'Revision', 'GITHUB_REPO', 'RENDERSYSTEM', 'BUILD_BINARY_ADDONS',
-                                     'ADDONS', 'RUN_TESTS']
+        assert definitions*.name == ['Configuration', 'Revision', 'GITHUB_REPO', 'RENDERSYSTEM',
+                                     'TARGET_PLATFORM_X11', 'TARGET_PLATFORM_WAYLAND', 'TARGET_PLATFORM_GBM',
+                                     'BUILD_BINARY_ADDONS', 'ADDONS', 'RUN_TESTS']
         assert definitions.find { it.name == 'RENDERSYSTEM' }.choices == ['gles', 'gl']
         assert oneAtATime == 1
     }
@@ -145,6 +146,15 @@ class BuildLinuxTest extends DeclarativePipelineTest {
         assert scripts.any { it.contains('cmakebuildsys') }
         assert !scripts.any { it.contains('kodi-test') }
         assert uploads.isEmpty()
+    }
+
+    @Test
+    void passesTheTickedTargetPlatformsToDepends() {
+        params.TARGET_PLATFORM_X11 = false
+        params.TARGET_PLATFORM_WAYLAND = true
+        params.TARGET_PLATFORM_GBM = 'true'
+        script.call(arch: 'x86_64')
+        assert binding.getVariable('env').CONFIGEXTRA.endsWith("--with-target-platform='wayland gbm'")
     }
 
     @Test

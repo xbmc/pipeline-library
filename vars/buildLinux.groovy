@@ -2,7 +2,8 @@
  * Builds Kodi for Linux in a docker image. `arch` is x86_64, arm or arm64. `buildKodi(platform:
  * 'Linux_<arch>')` calls it too. Options: arch, rendersystem, toolchain_path, image, binary_addons,
  * buildthreads, addons, RUN_TESTS, qualityGateThreshold and FILTER_TESTS, as buildKodi has them. Only
- * x86_64 runs the tests, and nothing is uploaded.
+ * x86_64 runs the tests, and nothing is uploaded. The TARGET_PLATFORM_* parameters choose the windowing
+ * platforms. With none ticked, depends takes the host's default.
  */
 
 import groovy.transform.Field
@@ -13,6 +14,7 @@ import groovy.transform.Field
     'arm64': 'aarch64-linux-gnu',
 ]
 @Field final List RENDER_SYSTEMS = ['gles', 'gl']
+@Field final List TARGET_PLATFORMS = ['x11', 'wayland', 'gbm']
 
 def call(Map config) {
     kodiCommon.validateParams('buildLinux', config, ['arch', 'rendersystem', 'toolchain_path', 'image', 'binary_addons',
@@ -50,6 +52,9 @@ def call(Map config) {
             string(name: 'Revision', defaultValue: 'master', trim: true, description: 'Revision (Branch/Tag/Commit)')
             string(name: 'GITHUB_REPO', defaultValue: 'xbmc', description: 'The repository/fork to build from. (e.g. the name of the github user).')
             choice(name: 'RENDERSYSTEM', choices: renderSystemChoices, description: 'Render system to build for')
+            booleanParam(name: 'TARGET_PLATFORM_X11', defaultValue: false, description: 'Build for X11. Tick none for the default of the architecture.')
+            booleanParam(name: 'TARGET_PLATFORM_WAYLAND', defaultValue: false, description: 'Build for Wayland.')
+            booleanParam(name: 'TARGET_PLATFORM_GBM', defaultValue: false, description: 'Build for GBM.')
             booleanParam(name: 'BUILD_BINARY_ADDONS', defaultValue: true, description: 'Whether binary addons should be built or not.')
             string(name: 'ADDONS', defaultValue: defaultAddons, trim: true, description: 'Which binary addons should be built.')
             booleanParam(name: 'RUN_TESTS', defaultValue: false, description: 'Turn this on if you want to build and run the xbmc unit tests based on gtest. Only x86_64 runs them.')
@@ -89,6 +94,13 @@ def call(Map config) {
                                 env.BUILD_HOST = host
                                 env.CONFIGEXTRA = "--with-toolchain=${toolChain} --with-rendersystem=${renderSystem}"
                                 verifyHash = "_${env.CONFIGURATION}_${renderSystem}"
+                                List targetPlatforms = TARGET_PLATFORMS.findAll {
+                                    kodiCommon.isTrue(params["TARGET_PLATFORM_${it.toUpperCase()}"])
+                                }
+                                if (targetPlatforms) {
+                                    env.CONFIGEXTRA += " --with-target-platform='${targetPlatforms.join(' ')}'"
+                                    verifyHash += "_${targetPlatforms.join('-')}"
+                                }
                             }
                         }
                     }
