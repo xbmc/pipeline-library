@@ -145,23 +145,27 @@ void validateParams(String caller, Map given, List validParams) {
   }
 }
 
-/**
- * Sets the environment every Kodi pipeline starts with. `config` is the pipeline's named arguments
- * (buildthreads, addons).
- */
-void setEnvironment(Map config) {
-  env.BUILDTHREADS = config.containsKey('buildthreads') && config.buildthreads <= 64 ? config.buildthreads : 64
+/** Names the workspace the agent is allocated, which is needed before there is an agent. */
+void setWorkspace() {
   // The node has the workspace of the job already, and asking for that name again gives '<job>@2'.
   String suffix = platformCommon.workspaceSuffix(params.GITHUB_REPO ?: 'xbmc', params.Revision ?: 'master',
       env.ghprbGhRepository, env.ghprbTargetBranch)
   env.CUSTOM_WORKSPACE = suffix ? "workspace/${env.JOB_BASE_NAME}${suffix}" : ''
+}
+
+/**
+ * Sets the environment the build steps read, on the agent, where the node's own environment is visible.
+ * `config` is the pipeline's named arguments: BUILDTHREADS is `buildthreads` (at most 64), else the
+ * node's, else 64.
+ */
+void prepare(Map config) {
+  env.BUILDTHREADS = config.containsKey('buildthreads') ? (config.buildthreads <= 64 ? config.buildthreads : 64) :
+      (env.BUILDTHREADS ?: 64)
   env.TARBALLS_DIR = '$WORKSPACE/../xbmc-tarballs'
-  env.CONFIGURATION = params.Configuration == 'Release' ? 'Release' : 'Debug'
   env.BUILD_CAUSE = env.BUILD_CAUSE ?: 'manual'
   env.UPSTREAM_BUILD_CAUSE = env.UPSTREAM_BUILD_CAUSE ?: 'none'
   env.ADDONS = config.addons ?: params.ADDONS
   env.BUILD_BINARY_ADDONS = params.BUILD_BINARY_ADDONS
-  env.PULLID = ''
 }
 
 /** A parameter's value as a boolean: a calling job passes booleans as strings, and 'false' is true in Groovy. */

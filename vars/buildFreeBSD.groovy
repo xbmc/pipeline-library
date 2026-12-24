@@ -12,22 +12,7 @@ import groovy.transform.Field
 // Each step runs with the agent's bash, as the freestyle job's shell steps do: /bin/sh on FreeBSD
 // isn't bash, and a script with its own #! line runs without sh's -e.
 @Field final String BASH = '#!/usr/local/bin/bash\n'
-@Field final List STEPS = [
-  '. $WORKSPACE/tools/buildsteps/freebsd/prepare-depends',
-  '. $WORKSPACE/tools/buildsteps/freebsd/configure-depends',
-  '. $WORKSPACE/tools/buildsteps/freebsd/make-depends',
-  '. $WORKSPACE/tools/buildsteps/freebsd/prepare-xbmc',
-  '''if [ "${RUN_TESTS}" == "true" ]
-then
-export CONFIG_EXTRA=" --enable-gtest"
-fi
-. $WORKSPACE/tools/buildsteps/freebsd/configure-xbmc''',
-  '. $WORKSPACE/tools/buildsteps/freebsd/make-xbmc',
-  '''if [ "${RUN_TESTS}" == "true" ]
-then
-. $WORKSPACE/tools/buildsteps/freebsd/run-tests
-fi''',
-]
+@Field final String STEPS = '. $WORKSPACE/tools/buildsteps/freebsd/'
 
 def call() {
   // The first build has no parameters yet, so it takes the defaults
@@ -72,11 +57,37 @@ def call() {
           }
         }
       }
+      stage('Prepare') {
+        steps {
+          sh BASH + STEPS + 'prepare-depends'
+        }
+      }
+      stage('Depends') {
+        steps {
+          sh BASH + STEPS + 'configure-depends'
+          sh BASH + STEPS + 'make-depends'
+        }
+      }
       stage('Build') {
         steps {
-          script {
-            for (String step : STEPS) {
-              sh BASH + step
+          sh BASH + STEPS + 'prepare-xbmc'
+          sh BASH + '''if [ "${RUN_TESTS}" == "true" ]
+then
+export CONFIG_EXTRA=" --enable-gtest"
+fi
+''' + STEPS + 'configure-xbmc'
+          sh BASH + STEPS + 'make-xbmc'
+        }
+      }
+      stage('Tests') {
+        when { expression { return params.RUN_TESTS?.toString() == 'true' } }
+        steps {
+          sh BASH + STEPS + 'run-tests'
+        }
+        post {
+          always {
+            script {
+              platformCommon.publishTests('gtestresults.xml')
             }
           }
         }
@@ -92,9 +103,8 @@ def call() {
   }
 }
 
-/** The freestyle job's publishers: test results for every build, the warnings recorder only if it hasn't failed. */
+/** The freestyle job's warnings recorder, which only runs if the build hasn't failed. */
 void publishResults() {
-  platformCommon.publishTests('gtestresults.xml')
   if (currentBuild.currentResult in ['SUCCESS', 'UNSTABLE']) {
     recordIssues tools: [clang()], filters: [includeFile('xbmc/.*'), excludeFile('.*/tools/depends/.*')],
         qualityGates: [[threshold: 2, type: 'TOTAL', criticality: 'FAILURE']]

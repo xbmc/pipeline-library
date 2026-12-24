@@ -31,7 +31,7 @@ def call(Map config) {
     String sdkPath = config.containsKey('sdk_path') ? config.sdk_path : '/home/jenkins/android-tools/android-sdk-linux'
     String ndkPath = config.containsKey('ndk_path') ? config.ndk_path : "${sdkPath}/ndk"
 
-    kodiCommon.setEnvironment(config)
+    kodiCommon.setWorkspace()
 
     String verifyHash = ''
     String uploadSubDir = ''
@@ -83,9 +83,10 @@ def call(Map config) {
                         }
                     }
 
-                    stage('Environment setup') {
+                    stage('Prepare') {
                         steps {
                             script {
+                                kodiCommon.prepare(config)
                                 env.BUILD_HOST = arch.host
                                 if (isNdk21(readFile(file: "${env.WORKSPACE}/tools/buildsteps/defaultenv"))) {
                                     ndkVer = '21.4.7075529'
@@ -95,19 +96,12 @@ def call(Map config) {
                                 env.filename = "kodiapp-${arch.abi}-" + env.CONFIGURATION.toLowerCase()
                                 uploadSubDir = uploadFolder == 'nightlies' ? "android/${arch.folder}/${env.Revision}" : "android/${arch.folder}"
                                 verifyHash = "_${env.CONFIGURATION}_${sdkPath}_${ndkVer}"
-                            }
-                        }
-                    }
-
-                    stage('Check depends') {
-                        steps {
-                            script {
                                 kodiCommon.checkDepends(verifyHash)
                             }
                         }
                     }
 
-                    stage('Build depends') {
+                    stage('Depends') {
                         when { expression { return env.BUILD_DEPENDS == 'yes' } }
                         steps {
                             script {
@@ -116,7 +110,7 @@ def call(Map config) {
                         }
                     }
 
-                    stage('Build binary addons') {
+                    stage('Binary addons') {
                         when { expression { return kodiCommon.isTrue(params.BUILD_BINARY_ADDONS) } }
                         steps {
                             script {
@@ -125,7 +119,7 @@ def call(Map config) {
                         }
                     }
 
-                    stage('Build kodi') {
+                    stage('Build') {
                         steps {
                             script {
                                 kodiCommon.compileKodi()
@@ -133,7 +127,7 @@ def call(Map config) {
                         }
                     }
 
-                    stage('Package android') {
+                    stage('Package') {
                         steps {
                             withCredentials([string(credentialsId: 'androidSigningKeyPassword', variable: 'SIGNING_KEY')]) {
                                 sh '''

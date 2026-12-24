@@ -10,9 +10,9 @@ class LinuxJenkinsfilesTest extends BasePipelineTest {
     void setUp() {
         super.setUp()
         helper.registerAllowedMethod('library', [String], null)
-        helper.registerAllowedMethod('buildKodi', [Map]) { Map m -> args = m }
-        // buildKodi's own list, so a Jenkinsfile can't pass a key buildKodi would reject
-        validParams = Eval.me(new File('vars/buildKodi.groovy').text.find(/(?s)def validParams = (\[.*?\])/) { it[1] })
+        helper.registerAllowedMethod('buildLinux', [Map]) { Map m -> args = m }
+        // buildLinux's own list, so a Jenkinsfile can't pass a key buildLinux would reject
+        validParams = Eval.me(new File('vars/buildLinux.groovy').text.find(/(?s)validateParams\('buildLinux', config, (\[.*?\])\)/) { it[1] })
     }
 
     Map load(String job) {
@@ -24,10 +24,10 @@ class LinuxJenkinsfilesTest extends BasePipelineTest {
 
     @Test
     void buildsEachLinuxVariantInItsOwnJob() {
-        assert load('linux-x86_64-gl').subMap(['platform', 'rendersystem']) == [platform: 'Linux_x86_64', rendersystem: 'gl']
-        assert load('linux-x86_64-gles').subMap(['platform', 'rendersystem']) == [platform: 'Linux_x86_64', rendersystem: 'gles']
-        assert load('linux-arm64-gles').subMap(['platform', 'rendersystem']) == [platform: 'Linux_arm64', rendersystem: 'gles']
-        assert load('linux-arm-gles').subMap(['platform', 'rendersystem']) == [platform: 'Linux_arm', rendersystem: 'gles']
+        assert load('linux-x86_64-gl').subMap(['arch', 'rendersystem']) == [arch: 'x86_64', rendersystem: 'gl']
+        assert load('linux-x86_64-gles').subMap(['arch', 'rendersystem']) == [arch: 'x86_64', rendersystem: 'gles']
+        assert load('linux-arm64-gles').subMap(['arch', 'rendersystem']) == [arch: 'arm64', rendersystem: 'gles']
+        assert load('linux-arm-gles').subMap(['arch', 'rendersystem']) == [arch: 'arm', rendersystem: 'gles']
     }
 
     @Test

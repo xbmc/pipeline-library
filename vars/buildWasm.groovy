@@ -14,7 +14,7 @@ def call(Map config = [:]) {
     def uploadArtifact = kodiCommon.uploadRequested()
     String uploadFolder = platformCommon.isNightly() ? 'nightlies' : 'test-builds'
 
-    kodiCommon.setEnvironment(config)
+    kodiCommon.setWorkspace()
 
     String verifyHash = ''
     String uploadSubDir = ''
@@ -64,9 +64,10 @@ def call(Map config = [:]) {
                         }
                     }
 
-                    stage('Environment setup') {
+                    stage('Prepare') {
                         steps {
                             script {
+                                kodiCommon.prepare(config)
                                 env.BUILD_HOST = 'wasm32-unknown-emscripten'
                                 env.CONFIGURATION = params.Configuration == 'Default' ? 'Release' : params.Configuration
                                 env.Configuration = env.CONFIGURATION
@@ -75,19 +76,12 @@ def call(Map config = [:]) {
                                 uploadSubDir = uploadFolder == 'nightlies' ? "wasm/${env.Revision}" : 'wasm'
                                 String emccVersion = sh(returnStdout: true, script: '$EMSDK/upstream/emscripten/emcc -dumpversion').trim()
                                 verifyHash = "_${env.CONFIGURATION}_${emccVersion}"
-                            }
-                        }
-                    }
-
-                    stage('Check depends') {
-                        steps {
-                            script {
                                 kodiCommon.checkDepends(verifyHash)
                             }
                         }
                     }
 
-                    stage('Build depends') {
+                    stage('Depends') {
                         when { expression { return env.BUILD_DEPENDS == 'yes' } }
                         steps {
                             script {
@@ -96,7 +90,7 @@ def call(Map config = [:]) {
                         }
                     }
 
-                    stage('Build binary addons') {
+                    stage('Binary addons') {
                         when { expression { return kodiCommon.isTrue(params.BUILD_BINARY_ADDONS) } }
                         steps {
                             script {
@@ -105,7 +99,7 @@ def call(Map config = [:]) {
                         }
                     }
 
-                    stage('Build kodi') {
+                    stage('Build') {
                         steps {
                             script {
                                 kodiCommon.compileKodi()
@@ -113,7 +107,7 @@ def call(Map config = [:]) {
                         }
                     }
 
-                    stage('Package wasm') {
+                    stage('Package') {
                         steps {
                             script {
                                 sh '''

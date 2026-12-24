@@ -34,9 +34,7 @@ def call(Map config) {
     def qualityGateThreshold = config.containsKey('qualityGateThreshold') ? config.qualityGateThreshold : 1
     boolean allowTests = config.arch == 'x86_64'
 
-    kodiCommon.setEnvironment(config)
-    env.RUN_TESTS = config.containsKey('RUN_TESTS') ? config.RUN_TESTS : params.RUN_TESTS
-    env.FILTER_TESTS = config.containsKey('FILTER_TESTS') ? '--gtest_filter=' + config.FILTER_TESTS : ''
+    kodiCommon.setWorkspace()
 
     String verifyHash = ''
 
@@ -88,9 +86,13 @@ def call(Map config) {
                         }
                     }
 
-                    stage('Environment setup') {
+                    stage('Prepare') {
                         steps {
                             script {
+                                kodiCommon.prepare(config)
+                                env.CONFIGURATION = params.Configuration == 'Release' ? 'Release' : 'Debug'
+                                env.RUN_TESTS = config.containsKey('RUN_TESTS') ? config.RUN_TESTS : params.RUN_TESTS
+                                env.FILTER_TESTS = config.containsKey('FILTER_TESTS') ? '--gtest_filter=' + config.FILTER_TESTS : ''
                                 env.BUILD_HOST = host
                                 env.CONFIGEXTRA = "--with-toolchain=${toolChain} --with-rendersystem=${renderSystem}"
                                 verifyHash = "_${env.CONFIGURATION}_${renderSystem}"
@@ -101,19 +103,12 @@ def call(Map config) {
                                     env.CONFIGEXTRA += " --with-target-platform='${targetPlatforms.join(' ')}'"
                                     verifyHash += "_${targetPlatforms.join('-')}"
                                 }
-                            }
-                        }
-                    }
-
-                    stage('Check depends') {
-                        steps {
-                            script {
                                 kodiCommon.checkDepends(verifyHash)
                             }
                         }
                     }
 
-                    stage('Build depends') {
+                    stage('Depends') {
                         when { expression { return env.BUILD_DEPENDS == 'yes' } }
                         steps {
                             script {
@@ -122,7 +117,7 @@ def call(Map config) {
                         }
                     }
 
-                    stage('Build binary addons') {
+                    stage('Binary addons') {
                         when { expression { return kodiCommon.isTrue(params.BUILD_BINARY_ADDONS) } }
                         steps {
                             script {
@@ -131,7 +126,7 @@ def call(Map config) {
                         }
                     }
 
-                    stage('Build kodi') {
+                    stage('Build') {
                         steps {
                             script {
                                 kodiCommon.compileKodi()
@@ -139,7 +134,7 @@ def call(Map config) {
                         }
                     }
 
-                    stage('Run tests') {
+                    stage('Tests') {
                         when { expression { return env.RUN_TESTS == 'true' && allowTests } }
                         steps {
                             sh '''
