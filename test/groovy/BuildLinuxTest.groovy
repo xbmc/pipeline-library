@@ -27,6 +27,7 @@ class BuildLinuxTest extends DeclarativePipelineTest {
     @BeforeEach
     void setUp() {
         super.setUp()
+        helper.registerAllowedMethod('releaseBranch', [String, String]) { String repo, String revision -> null }
         TrackedBuild.install(binding)
         binding.setVariable('kodiCommon', loadScript('vars/kodiCommon.groovy'))
         def common = loadScript('vars/platformCommon.groovy')

@@ -15,6 +15,7 @@ class KodiCommonTest extends BasePipelineTest {
     @BeforeEach
     void setUp() {
         super.setUp()
+        helper.registerAllowedMethod('releaseBranch', [String, String]) { String repo, String revision -> null }
         binding.setVariable('params', params)
         binding.getVariable('env').putAll([WORKSPACE: '/ws', Revision: 'master', BUILD_HOST: 'x86_64-linux-gnu',
                                            CONFIGURATION: 'Debug', BUILD_NUMBER: '7'])

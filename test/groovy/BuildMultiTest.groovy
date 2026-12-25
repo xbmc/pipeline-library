@@ -17,6 +17,8 @@ class BuildMultiTest extends BasePipelineTest {
         RUN_TESTS: 'true', BUILD_BINARY_ADDONS: 'true']
 
     def script
+    // What releaseBranch finds for a revision: null when it can't tell
+    String base
     def jobs
     Map params = [:]
     // What each platform was started with, by name
@@ -33,6 +35,7 @@ class BuildMultiTest extends BasePipelineTest {
     @BeforeEach
     void setUp() {
         super.setUp()
+        helper.registerAllowedMethod('releaseBranch', [String, String]) { String repo, String revision -> base }
         binding.getVariable('env').putAll([JOB_NAME: 'BuildMulti-All-pipeline', JOB_BASE_NAME: 'BuildMulti-All-pipeline', BUILD_NUMBER: '9',
             BUILD_URL: 'https://jenkins/all/9/', WORKSPACE: '/ws'])
         binding.setVariable('params', params)
@@ -154,6 +157,18 @@ class BuildMultiTest extends BasePipelineTest {
         params.Revision = 'Piers'
         script.call()
         assert started.keySet() as List == ALL - 'wasm'
+    }
+
+    @Test
+    void allBuildsWasmByTheBranchARevisionIsBasedOn() {
+        params.putAll([Revision: 'feature', GITHUB_REPO: 'lrusak'])
+        base = 'Piers'
+        script.call()
+        assert !started.containsKey('wasm')
+        started.clear()
+        base = ''
+        script.call()
+        assert started.containsKey('wasm')
     }
 
     @Test
