@@ -159,13 +159,16 @@ class BuildAndroidTest extends DeclarativePipelineTest {
         script.call(arch: 'x86')
         assert binding.getVariable('env').BUILD_HOST == 'i686-linux-android'
         assert binding.getVariable('env').uploadFile == 'kodi-20261216-abcd1234-master-x86'
+        script.call(arch: 'x86_64')
+        assert binding.getVariable('env').BUILD_HOST == 'x86_64-linux-android'
+        assert binding.getVariable('env').uploadFile == 'kodi-20261216-abcd1234-master-x86_64'
     }
 
     @Test
     void rejectsAnUnknownArchitecture() {
         helper.registerAllowedMethod('error', [String]) { String m -> throw new IllegalArgumentException(m) }
         String message = assertThrows(IllegalArgumentException) { script.call(arch: 'mips') }.message
-        assert message == "buildAndroid: unknown arch 'mips'. Valid architectures: arm, arm64, x86"
+        assert message == "buildAndroid: unknown arch 'mips'. Valid architectures: arm, arm64, x86, x86_64"
     }
 
     @Test

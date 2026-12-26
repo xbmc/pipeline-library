@@ -1,5 +1,5 @@
 /*
- * Builds Kodi for Android in the android-build docker image. `arch` is arm, arm64 or x86.
+ * Builds Kodi for Android in the android-build docker image. `arch` is arm, arm64, x86 or x86_64.
  * `buildKodi(platform: 'Android_<arch>')` calls it too. Options: arch, image, binary_addons, buildthreads,
  * addons, qualityGateThreshold, ndk_version, sdk_path and ndk_path, as buildKodi has them.
  */
@@ -10,6 +10,7 @@ import groovy.transform.Field
     'arm': [host: 'arm-linux-androideabi', abi: 'armeabi-v7a', folder: 'arm'],
     'arm64': [host: 'aarch64-linux-android', abi: 'arm64-v8a', folder: 'arm64-v8a'],
     'x86': [host: 'i686-linux-android', abi: 'x86', folder: 'x86'],
+    'x86_64': [host: 'x86_64-linux-android', abi: 'x86_64', folder: 'x86_64'],
 ]
 @Field final List NDKS = ['28.2.13676358', '27.2.12479018', '26.2.11394342', '21.4.7075529']
 
