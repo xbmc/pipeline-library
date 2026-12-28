@@ -14,7 +14,7 @@ def call(Map config = [:]) {
     def uploadArtifact = kodiCommon.uploadRequested()
     String uploadFolder = platformCommon.isNightly() ? 'nightlies' : 'test-builds'
 
-    kodiCommon.setEnvironment(config)
+    kodiCommon.setWorkspace()
 
     String verifyHash = ''
     String uploadSubDir = ''
@@ -64,9 +64,10 @@ def call(Map config = [:]) {
                         }
                     }
 
-                    stage('Environment setup') {
+                    stage('Prepare') {
                         steps {
                             script {
+                                kodiCommon.prepare(config)
                                 env.BUILD_HOST = 'arm-webos-linux-gnueabi'
                                 env.CONFIGURATION = params.Configuration == 'Default' ? 'Release' : params.Configuration
                                 String toolchain = config.containsKey('toolchain_path') ? config.toolchain_path : '/usr'
@@ -78,19 +79,12 @@ def call(Map config = [:]) {
                                 env.filename = 'org.xbmc.kodi_*_arm.ipk'
                                 uploadSubDir = uploadFolder == 'nightlies' ? "webos/${env.Revision}" : 'webos'
                                 verifyHash = "_${env.CONFIGURATION}_"
-                            }
-                        }
-                    }
-
-                    stage('Check depends') {
-                        steps {
-                            script {
                                 kodiCommon.checkDepends(verifyHash)
                             }
                         }
                     }
 
-                    stage('Build depends') {
+                    stage('Depends') {
                         when { expression { return env.BUILD_DEPENDS == 'yes' } }
                         steps {
                             script {
@@ -99,7 +93,7 @@ def call(Map config = [:]) {
                         }
                     }
 
-                    stage('Build binary addons') {
+                    stage('Binary addons') {
                         when { expression { return kodiCommon.isTrue(params.BUILD_BINARY_ADDONS) } }
                         steps {
                             script {
@@ -108,7 +102,7 @@ def call(Map config = [:]) {
                         }
                     }
 
-                    stage('Build kodi') {
+                    stage('Build') {
                         steps {
                             script {
                                 kodiCommon.compileKodi()
@@ -116,7 +110,7 @@ def call(Map config = [:]) {
                         }
                     }
 
-                    stage('Package webos') {
+                    stage('Package') {
                         steps {
                             script {
                                 sh '''

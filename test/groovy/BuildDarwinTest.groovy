@@ -14,6 +14,7 @@ class BuildDarwinTest extends DeclarativePipelineTest {
     int oneAtATime = 0
     def common
     List credentials = []
+    List stagesRun = []
     List environments = []
     List archived = []
     List junit = []
@@ -32,6 +33,7 @@ class BuildDarwinTest extends DeclarativePipelineTest {
     void setUp() {
         super.setUp()
         TrackedBuild.install(binding)
+        helper.registerAllowedMethod('stage', [String, Closure]) { String n, Closure c -> stagesRun << n; c() }
         common = loadScript('vars/platformCommon.groovy')
         common.metaClass.addonStatusBadge = { String ok, String failed -> badges << [ok, failed] }
         binding.setVariable('platformCommon', common)
@@ -111,6 +113,7 @@ class BuildDarwinTest extends DeclarativePipelineTest {
 
     @Test
     void runsTheFreestyleJobsStepsForEachMac() {
+        params.RUN_TESTS = true
         script.call(platform: 'osx64')
         assert buildsteps() == ['prepare-depends', 'configure-depends', 'make-depends', 'prepare-xbmc', 'configure-xbmc',
             'make-xbmc', 'package', 'run-tests']
@@ -124,6 +127,28 @@ class BuildDarwinTest extends DeclarativePipelineTest {
         assert scripts[0].contains('buildsteps/osx-arm64/prepare-depends')
         assert scripts[6].contains('kodi-$(getBuildRevDateStr)-arm64.dmg')
         assert nodes() == ['osx-x86_64', 'osx-arm64']
+    }
+
+    @Test
+    void runsTheStagesInTheUnifiedOrderAndSkipsTheTestsWhenNotAsked() {
+        script.call(platform: 'osx64')
+        assert stagesRun == ['Checkout', 'Prepare', 'Depends', 'Build', 'Package']
+        assert !scripts.any { it.contains('run-tests') }
+        stagesRun.clear()
+        params.RUN_TESTS = true
+        script.call(platform: 'osx64')
+        assert stagesRun == ['Checkout', 'Prepare', 'Depends', 'Build', 'Package', 'Tests']
+    }
+
+    @Test
+    void readsRunTestsAsAStringWhenTheJobHasNoParametersYet() {
+        params.RUN_TESTS = 'false'
+        script.call(platform: 'osx64')
+        assert stagesRun == ['Checkout', 'Prepare', 'Depends', 'Build', 'Package']
+        stagesRun.clear()
+        params.RUN_TESTS = 'true'
+        script.call(platform: 'osx64')
+        assert stagesRun == ['Checkout', 'Prepare', 'Depends', 'Build', 'Package', 'Tests']
     }
 
     @Test
@@ -298,14 +323,15 @@ mv upload/*x86_64.dmg "/var/www/downloads/nightlies/osx/x86_64/master/"'''
     // iOS and tvOS
 
     @Test
-    void buildsIOSInOneStepWithoutSigningOrTests() {
+    void buildsIOSWithoutSigningOrTests() {
         params.UPLOAD_RESULT = true
+        params.RUN_TESTS = true
         script.call(platform: 'ios')
-        assert scripts.size() == 1
-        List lines = scripts[0].readLines()
-        assert lines.size() == 7
-        assert lines[0..5].every { it.endsWith(' && \\') }
+        assert buildsteps() == ['prepare-depends', 'configure-depends', 'make-depends', 'prepare-xbmc', 'configure-xbmc',
+            'make-xbmc', 'package']
+        assert stagesRun == ['Checkout', 'Prepare', 'Depends', 'Build', 'Package']
         assert credentials.isEmpty()
+        assert junit.isEmpty()
         assert nodes() == ['ios-aarch64']
         assert definitions.find { it.name == 'RUN_TESTS' }.defaultValue == false
         assert definitions.find { it.name == 'ADDONS' }.defaultValue == 'all'
@@ -322,8 +348,8 @@ mv upload/*x86_64.dmg "/var/www/downloads/nightlies/osx/x86_64/master/"'''
     @Test
     void buildsTVOSWithoutAGateOrUploadByDefault() {
         script.call(platform: 'tvos')
-        assert scripts.size() == 1
-        assert scripts[0].contains('([ ! -f $WORKSPACE/tools/buildsteps/tvos/configure-xbmc ] ||')
+        assert scripts.size() == 7
+        assert scripts[4].contains('([ ! -f $WORKSPACE/tools/buildsteps/tvos/configure-xbmc ] ||')
         assert nodes() == ['tvos-aarch64']
         assert definitions.find { it.name == 'UPLOAD_RESULT' }.defaultValue == false
         assert uploads.isEmpty()
@@ -342,6 +368,6 @@ mv upload/*x86_64.dmg "/var/www/downloads/nightlies/osx/x86_64/master/"'''
     @Test
     void tellsThePackageStepWhetherItUploadsBeforeParametersAreDeclared() {
         script.call(platform: 'osx64')
-        assert environments == [['UPLOAD_RESULT=true']]
+        assert environments == [['UPLOAD_RESULT=true']] * 4
     }
 }

@@ -1,7 +1,7 @@
 // Loaded by the linux-x86_64-gles job, which takes over linux-docker's x86_64 gles builds
 library 'buildKodi@master'
-buildKodi(
-    platform: 'Linux_x86_64',
+buildLinux(
+    arch: 'x86_64',
     rendersystem: 'gles',
     image: 'kodi/jenkins/linux:latest',
     qualityGateThreshold: 5,
