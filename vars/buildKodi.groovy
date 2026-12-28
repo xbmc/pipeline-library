@@ -24,6 +24,6 @@ def call(Map buildParams = [:]) {
             buildParams.subMap(['rendersystem', 'toolchain_path', 'image', 'binary_addons', 'buildthreads', 'addons',
                                 'RUN_TESTS', 'qualityGateThreshold', 'FILTER_TESTS']))
     }
-    error "buildKodi: unknown platform '${platform}'. Valid platforms: Android_arm, Android_arm64, Android_x86, " +
+    error "buildKodi: unknown platform '${platform}'. Valid platforms: Android_arm, Android_arm64, Android_x86, Android_x86_64, " +
         'Linux_x86_64, Linux_arm, Linux_arm64, Linux_webos, Wasm_wasm32'
 }
