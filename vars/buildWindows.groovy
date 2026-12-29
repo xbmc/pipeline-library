@@ -13,28 +13,28 @@ import groovy.transform.Field
  * `upload` and `binaryAddons` are UPLOAD_RESULT's and BUILD_BINARY_ADDONS's defaults. `gatedDepends`
  * runs the dependency steps only when there is no make-depends.bat. `tests` is the folder run-tests.bat
  * writes its results to; UWP has no test step.
- * Each upload transfer sends `files` from `setup` and moves them on the mirror with `nightly` or
- * `test`, ignoring a failed move where `nightlyOk` or `testOk` is set. `packages` are archived.
+ * Each upload transfer publishes the files in `setup` that match `nightly` on a timer build, otherwise `test`,
+ * and fails the build if none matches `nightly`, unless `nightlyOk` or `testOk` is set. `packages` are archived.
  */
 @Field final Map PLATFORMS = [
   'x64': [label: 'win64', upload: true, binaryAddons: true, runTests: true, tests: 'kodi-build.x64',
           mingwlibs: 'noclean', setup: 'project/Win32BuildSetup', uploadTo: 'windows/win64',
           packages: 'project/Win32BuildSetup/*Setup-*-x64.exe',
-          transfers: [[files: '*Setup-*', nightly: '*Setup-*-x64.exe', test: '*Setup-*-x64.*']]],
+          transfers: [[nightly: '*Setup-*-x64.exe', test: '*Setup-*-x64.*']]],
   'win32': [label: 'win32', upload: true, binaryAddons: true, runTests: true, tests: 'kodi-build.x86', gatedDepends: true,
             mingwlibs: 'noclean', setup: 'project/Win32BuildSetup', uploadTo: 'windows/win32',
             packages: 'project/Win32BuildSetup/*Setup-*-x86.exe',
-            transfers: [[files: '*Setup-*', nightly: '*Setup-*-x86.exe', test: '*Setup-*-x86.*']]],
+            transfers: [[nightly: '*Setup-*-x86.exe', test: '*Setup-*-x86.*']]],
   'arm64': [label: 'winarm64', upload: false, binaryAddons: false, runTests: false,
             setup: 'project/Win32BuildSetup', uploadTo: 'windows/winarm64', packages: 'project/Win32BuildSetup/*Setup-*-arm64.exe',
-            transfers: [[files: '*Setup-*', nightly: '*Setup-*-arm64.exe', test: '*Setup-*-arm64.*']]],
+            transfers: [[nightly: '*Setup-*-arm64.exe', test: '*Setup-*-arm64.*']]],
   'x64-uwp': [label: 'winUWP', upload: true, binaryAddons: true, runTests: true, uwp: true, gatedDepends: true,
               mingwlibs: 'clean', setup: 'project/UWPBuildSetup', uploadTo: 'windows/uwp64',
               packages: 'project/UWPBuildSetup/*-x64.msix,project/UWPBuildSetup/*-x64.cer',
-              transfers: [[files: '*-x64.msix', nightly: '*-x64.msix', test: '*-x64.msix'],
-                          [files: '*-x64.appxsym', nightly: '*-x64.appxsym', test: '*-x64.appxsym'],
-                          [files: '*-x64.appx', nightly: '*-x64.appx', test: '*-x64.appx', nightlyOk: true, testOk: true],
-                          [files: '*-x64.cer', nightly: '*-x64.cer', test: '*-x64.cer', nightlyOk: true]]],
+              transfers: [[nightly: '*-x64.msix', test: '*-x64.msix'],
+                          [nightly: '*-x64.appxsym', test: '*-x64.appxsym'],
+                          [nightly: '*-x64.appx', test: '*-x64.appx', nightlyOk: true, testOk: true],
+                          [nightly: '*-x64.cer', test: '*-x64.cer', nightlyOk: true]]],
 ]
 
 // The freestyle jobs' batch steps, with @DIR@ for %WORKSPACE%\tools\buildsteps\windows\<platform>
@@ -151,31 +151,40 @@ def call(Map config) {
             runStage(p, dir, [TESTS_STEP])
           }
         }
+        post {
+          always {
+            script {
+              platformCommon.publishTests("${p.tests}/gtestresults.xml")
+            }
+          }
+        }
+      }
+      stage('Upload') {
+        // As the freestyle jobs' upload, skipped once the build or its tests have failed
+        when { expression { return upload && currentBuild.currentResult in ['SUCCESS', 'UNSTABLE'] } }
+        steps {
+          script {
+            uploadPackages(p, revision)
+          }
+        }
       }
     }
     post {
       always {
         script {
-          publishResults(p, revision, upload)
+          publishResults(p)
         }
       }
     }
   }
 }
 
-/** The freestyle jobs' publishers: the tests, the packages, the addon badge and the upload. */
-void publishResults(Map p, String revision, boolean upload) {
-  if (p.tests) {
-    platformCommon.publishTests("${p.tests}/gtestresults.xml")
-  }
+/** The freestyle jobs' publishers: the packages and the addon badge. */
+void publishResults(Map p) {
   boolean built = currentBuild.currentResult in ['SUCCESS', 'UNSTABLE']
   // A missing package fails a build that hasn't already failed
   archiveArtifacts artifacts: p.packages, allowEmptyArchive: !built
   platformCommon.addonStatusBadge("${env.WORKSPACE}/cmake/addons/.success", "${env.WORKSPACE}/cmake/addons/.failure")
-  // As the freestyle jobs' upload, skipped once the build or its tests have failed
-  if (upload && currentBuild.currentResult in ['SUCCESS', 'UNSTABLE']) {
-    uploadPackages(p, revision)
-  }
 }
 
 /** Runs batch steps with the temporary folders and limits the freestyle jobs set. */
@@ -206,23 +215,34 @@ List dependsSteps(Map p, boolean makeDepends) {
   return list
 }
 
+/**
+ * Renames the files to carry the build number before the architecture, as the other platforms' packages
+ * do, so that a rebuild of a commit doesn't have the name of the one already published.
+ */
+List addBuildNumber(List files) {
+  return files.collect { String file ->
+    String renamed = file.replaceFirst(/-(x86|x64|arm64)(\.\w+)$/, "-${env.BUILD_NUMBER}-\$1\$2")
+    bat "ren \"${file.replace('/', '\\')}\" \"${renamed.tokenize('/').last()}\""
+    return renamed
+  }
+}
+
 /** Uploads the build to the nightlies on a timer build, otherwise to the test builds. */
 void uploadPackages(Map p, String revision) {
   boolean nightly = platformCommon.isNightly()
-  List transfers = p.transfers.collect { Map t ->
-    sshTransfer(sourceFiles: "${p.setup}/${t.files}", removePrefix: p.setup, remoteDirectory: 'upload', flatten: false,
-        execTimeout: 120000, execCommand: moveCommand(t, p.uploadTo, revision, nightly))
+  List files = []
+  for (Map t : p.transfers) {
+    String pattern = "${p.setup}/${nightly ? t.nightly : t.test}"
+    List found = platformCommon.matchingFiles([pattern])
+    // A test pattern can match the .pdb alone, so look for the file the nightlies take
+    String required = "${p.setup}/${t.nightly}"
+    if (!(nightly ? t.nightlyOk : t.testOk) && !platformCommon.matchingFiles([required])) {
+      error "buildWindows: no file matches ${required}"
+    }
+    files.addAll(addBuildNumber(found))
   }
-  platformCommon.uploadToMirrors(transfers)
-}
-
-@NonCPS
-String moveCommand(Map t, String folder, String revision, boolean nightly) {
-  if (!nightly) {
-    return "mv upload/${t.test} /var/www/downloads/test-builds/${folder}/${t.testOk ? ' || /bin/true' : ''}".toString()
+  if (files) {
+    platformCommon.upload(files.join(','), files.collect { it.tokenize('/').last() }.join(','),
+        platformCommon.uploadDestination(p.uploadTo, revision), true)
   }
-  String target = "/var/www/downloads/nightlies/${folder}/${revision}"
-  return """if [ -f "${target}" ]; then rm -f "${target}"; fi
-mkdir -p "${target}"
-mv upload/${t.nightly} "${target}/\"${t.nightlyOk ? ' || /bin/true' : ''}""".toString()
 }

@@ -11,22 +11,21 @@ import groovy.transform.Field
 
 /*
  * `mac` platforms run STEPS with the signing credentials and have tests; the others run EMBEDDED_STEPS
- * without either. `packages` are archived and uploaded, and `moved` is how the upload's command names them
- * on the mirror. `upload` is UPLOAD_RESULT's default.
+ * without either. `packages` are archived and uploaded. `upload` is UPLOAD_RESULT's default.
  */
 @Field final Map PLATFORMS = [
   'osx64': [label: 'osx-x86_64', mac: true, arch: 'x86_64', upload: true, qualityGate: 4,
-            packages: 'tools/darwin/packaging/*osx/*x86_64.dmg', moved: '*x86_64.dmg', uploadTo: 'osx/x86_64',
+            packages: 'tools/darwin/packaging/*osx/*x86_64.dmg', uploadTo: 'osx/x86_64',
             sdks: ['Default', '26.0', '15.0', '14.2', '13.1']],
   'osx-arm64': [label: 'osx-arm64', mac: true, arch: 'arm64', upload: true, qualityGate: 5,
-                packages: 'tools/darwin/packaging/*osx/*arm64.dmg', moved: '*arm64.dmg', uploadTo: 'osx/arm64',
+                packages: 'tools/darwin/packaging/*osx/*arm64.dmg', uploadTo: 'osx/arm64',
                 sdks: ['Default', '26.0', '15.0', '14.2', '13.1']],
   'ios': [label: 'ios-aarch64', upload: true, qualityGate: 11,
           packages: 'tools/darwin/packaging/*ios/*-ios64.deb,tools/darwin/packaging/*ios/*-ios64.ipa',
-          moved: '*-ios64.{deb,ipa}', uploadTo: 'darwin/ios-arm64', symbols: 'tools/darwin/packaging/*ios/*_symbols.txz',
+          uploadTo: 'darwin/ios-arm64', symbols: 'tools/darwin/packaging/*ios/*_symbols.txz',
           sdks: ['Default', '26.2', '18.0', '17.4', '17.2', '16.2', '14.4']],
   'tvos': [label: 'tvos-aarch64', upload: false,
-           packages: 'tools/darwin/packaging/tvos/*tvos*.deb', moved: '*tvos*.deb', uploadTo: 'darwin/tvos',
+           packages: 'tools/darwin/packaging/tvos/*tvos*.deb', uploadTo: 'darwin/tvos',
            sdks: ['Default', '26.2', '18.0', '17.4', '17.2', '16.1', '14.3'],
            configure: '([ ! -f $WORKSPACE/tools/buildsteps/@DIR@/configure-xbmc ] || . $WORKSPACE/tools/buildsteps/@DIR@/configure-xbmc)'],
 ]
@@ -225,12 +224,28 @@ def call(Map config) {
             runStage(p, dir, upload, 'Tests')
           }
         }
+        post {
+          always {
+            script {
+              platformCommon.publishTests('gtestresults.xml')
+            }
+          }
+        }
+      }
+      stage('Upload') {
+        // As the freestyle jobs' upload, skipped once the build or its tests have failed
+        when { expression { return upload && currentBuild.currentResult in ['SUCCESS', 'UNSTABLE'] } }
+        steps {
+          script {
+            uploadPackages(p, revision)
+          }
+        }
       }
     }
     post {
       always {
         script {
-          publishResults(p, revision, upload)
+          publishResults(p)
         }
       }
     }
@@ -260,11 +275,8 @@ void runStage(Map p, String dir, boolean upload, String stage) {
   }
 }
 
-/** The freestyle jobs' publishers: the tests, the packages, the addon badge, the upload and the warnings. */
-void publishResults(Map p, String revision, boolean upload) {
-  if (p.mac) {
-    platformCommon.publishTests('gtestresults.xml')
-  }
+/** The freestyle jobs' publishers: the packages, the addon badge and the warnings. */
+void publishResults(Map p) {
   boolean built = currentBuild.currentResult in ['SUCCESS', 'UNSTABLE']
   // A missing package fails a build that hasn't already failed
   archiveArtifacts artifacts: p.packages, allowEmptyArchive: !built
@@ -272,11 +284,8 @@ void publishResults(Map p, String revision, boolean upload) {
     archiveArtifacts artifacts: p.symbols, allowEmptyArchive: true, followSymlinks: false
   }
   platformCommon.addonStatusBadge("${env.WORKSPACE}/cmake/addons/.success", "${env.WORKSPACE}/cmake/addons/.failure")
-  // The freestyle jobs' upload and warnings recorder skip failed builds
+  // As the freestyle jobs' warnings recorder, skipped once the build has failed
   if (built) {
-    if (upload) {
-      uploadPackages(p.packages, p.moved, p.uploadTo, revision)
-    }
     recordWarnings(p)
   }
 }
@@ -295,17 +304,11 @@ void recordWarnings(Map p) {
 }
 
 /** Uploads the packages to the nightlies on a timer build, otherwise to the test builds. */
-void uploadPackages(String packages, String moved, String folder, String revision) {
-  String command
-  if (platformCommon.isNightly()) {
-    String nightly = "/var/www/downloads/nightlies/${folder}/${revision}"
-    command = """if [ -f "${nightly}" ]; then rm -f "${nightly}"; fi
-mkdir -p "${nightly}"
-mv upload/${moved} "${nightly}/\""""
-  } else {
-    command = "mv upload/${moved} /var/www/downloads/test-builds/${folder}/"
+void uploadPackages(Map p, String revision) {
+  List files = platformCommon.matchingFiles(p.packages.tokenize(','))
+  if (!files) {
+    error "buildDarwin: no file matches ${p.packages}"
   }
-  platformCommon.uploadToMirrors([
-    sshTransfer(sourceFiles: packages, remoteDirectory: 'upload', flatten: true, execTimeout: 120000, execCommand: command),
-  ])
+  platformCommon.upload(files.join(','), files.collect { it.tokenize('/').last() }.join(','),
+      platformCommon.uploadDestination(p.uploadTo, revision), true)
 }

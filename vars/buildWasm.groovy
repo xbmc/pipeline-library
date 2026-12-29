@@ -118,7 +118,7 @@ def call(Map config = [:]) {
                                 String tag = env.PULLID ? 'PR' + env.PULLID : env.Revision
                                 String buildTag = "${buildRev}-${tag}".replace('/', '')
                                 archiveArtifacts artifacts: env.filename.split(',').collect { "build/${it}" }.join(','), followSymlinks: false
-                                env.uploadFile = "kodi-${buildTag}-wasm"
+                                env.uploadFile = "kodi-${buildTag}-${env.BUILD_NUMBER}-wasm"
                                 sh "tar -C build --transform 's,^wasm_packaging,${env.uploadFile},' -czf ${env.uploadFile}.tar.gz wasm_packaging"
                                 publishPattern = "${env.uploadFile}.tar.gz"
                             }
@@ -129,7 +129,7 @@ def call(Map config = [:]) {
                         when { expression { return uploadArtifact } }
                         steps {
                             script {
-                                kodiCommon.upload(env.uploadFile, publishPattern, uploadFolder, uploadSubDir)
+                                platformCommon.upload("${env.uploadFile}*", publishPattern, "${uploadFolder}/${uploadSubDir}")
                             }
                         }
                     }

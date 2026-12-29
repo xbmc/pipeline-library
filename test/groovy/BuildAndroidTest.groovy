@@ -144,8 +144,8 @@ class BuildAndroidTest extends DeclarativePipelineTest {
         assert scripts.any { it.contains('./bootstrap') && it.contains('--host=$BUILD_HOST') }
         assert scripts.any { it.contains('make -j$BUILDTHREADS apk') && it.contains('KODI_ANDROID_KEY_ALIAS=kodirelease') }
         assert scripts.any { it.contains('mv $WORKSPACE/${filename}.apk $WORKSPACE/${uploadFile}.apk') }
-        assert binding.getVariable('env').uploadFile == 'kodi-20261216-abcd1234-master-arm64-v8a'
-        assert archived == [[artifacts: 'kodi-20261216-abcd1234-master-arm64-v8a.apk,kodi-20261216-abcd1234-master-arm64-v8a.aab',
+        assert binding.getVariable('env').uploadFile == 'kodi-20261216-abcd1234-master-7-arm64-v8a'
+        assert archived == [[artifacts: 'kodi-20261216-abcd1234-master-7-arm64-v8a.apk,kodi-20261216-abcd1234-master-7-arm64-v8a.aab',
                              followSymlinks: false]]
         assert uploads.isEmpty()
     }
@@ -158,10 +158,10 @@ class BuildAndroidTest extends DeclarativePipelineTest {
         assert agents()[0].contains('.ccacheAndroid_arm:')
         script.call(arch: 'x86')
         assert binding.getVariable('env').BUILD_HOST == 'i686-linux-android'
-        assert binding.getVariable('env').uploadFile == 'kodi-20261216-abcd1234-master-x86'
+        assert binding.getVariable('env').uploadFile == 'kodi-20261216-abcd1234-master-7-x86'
         script.call(arch: 'x86_64')
         assert binding.getVariable('env').BUILD_HOST == 'x86_64-linux-android'
-        assert binding.getVariable('env').uploadFile == 'kodi-20261216-abcd1234-master-x86_64'
+        assert binding.getVariable('env').uploadFile == 'kodi-20261216-abcd1234-master-7-x86_64'
     }
 
     @Test
@@ -226,7 +226,7 @@ class BuildAndroidTest extends DeclarativePipelineTest {
         binding.getVariable('env').BUILD_CAUSE = 'TIMERTRIGGER'
         script.call(arch: 'arm64')
         assert uploads[0].publishers[1].transfers[0].execCommand ==
-            '/usr/local/bin/jenkins-move-kodi.sh kodi-20261216-abcd1234-master-arm64-v8a.apk,kodi-20261216-abcd1234-master-arm64-v8a.aab nightlies/android/arm64-v8a/master'
+            '/usr/local/bin/jenkins-move-kodi.sh kodi-20261216-abcd1234-master-7-arm64-v8a.apk,kodi-20261216-abcd1234-master-7-arm64-v8a.aab nightlies/android/arm64-v8a/master'
     }
 
     @Test
@@ -234,8 +234,8 @@ class BuildAndroidTest extends DeclarativePipelineTest {
         params.UPLOAD_RESULT = true
         script.call(arch: 'arm64')
         assert uploads[0].publishers[1].transfers[0].execCommand ==
-            '/usr/local/bin/jenkins-move-kodi.sh kodi-20261216-abcd1234-master-arm64-v8a.apk,kodi-20261216-abcd1234-master-arm64-v8a.aab test-builds/android/arm64-v8a'
-        assert uploads[0].publishers[0].transfers == [[sourceFiles: 'kodi-20261216-abcd1234-master-arm64-v8a*']]
+            '/usr/local/bin/jenkins-move-kodi.sh kodi-20261216-abcd1234-master-7-arm64-v8a.apk,kodi-20261216-abcd1234-master-7-arm64-v8a.aab test-builds/android/arm64-v8a'
+        assert uploads[0].publishers[0].transfers == [[sourceFiles: 'kodi-20261216-abcd1234-master-7-arm64-v8a*']]
     }
 
     @Test

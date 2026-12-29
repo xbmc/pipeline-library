@@ -68,42 +68,6 @@ void compileKodi() {
 }
 
 /**
- * Sends the files `uploadFile` names to the mirrors and has them moved into `folder`/`subDir`. Three tries,
- * 30 seconds apart, and the build fails if the last one does.
- */
-void upload(String uploadFile, String publishPattern, String folder, String subDir) {
-  echo "uploading ${uploadFile}.*"
-  echo "calling /usr/local/bin/jenkins-move-kodi.sh ${publishPattern} ${folder}/${subDir}"
-  int attempt = 0
-  retry(3) {
-    if (attempt++ > 0) {
-      sleep time: 30, unit: 'SECONDS'
-    }
-    sshPublisher(
-      failOnError: true,
-      publishers: [
-        sshPublisherDesc(
-          configName: 'mirrors-upload',
-          transfers: [
-            sshTransfer(
-              sourceFiles: "${uploadFile}*"
-            )
-          ]
-        ),
-        sshPublisherDesc(
-          configName: 'jenkins-move-kodi',
-          transfers: [
-            sshTransfer(
-              execCommand: "/usr/local/bin/jenkins-move-kodi.sh ${publishPattern} ${folder}/${subDir}"
-            )
-          ]
-        )
-      ]
-    )
-  }
-}
-
-/**
  * Rejects the keys of `given` that `validParams` doesn't list, naming the closest valid one.
  */
 void validateParams(String caller, Map given, List validParams) {

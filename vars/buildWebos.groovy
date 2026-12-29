@@ -121,7 +121,7 @@ def call(Map config = [:]) {
                                 String buildRev = sh(returnStdout: true, script: 'git show -s --abbrev=8  --pretty=format:"%cs_%h"').replace('-', '').replace('_', '-')
                                 String tag = env.PULLID ? 'PR' + env.PULLID : env.Revision
                                 String buildTag = "${buildRev}-${tag}"
-                                env.uploadFile = "org.xbmc.kodi_${buildTag.replace('/', '')}_arm.ipk"
+                                env.uploadFile = "org.xbmc.kodi_${buildTag.replace('/', '')}-${env.BUILD_NUMBER}_arm.ipk"
                                 sh '[ -f $WORKSPACE/build/${filename} ] && mv $WORKSPACE/build/${filename} $WORKSPACE/${uploadFile} || echo "Kodi IPK not found!"'
                                 publishPattern = env.uploadFile
                                 archiveArtifacts artifacts: publishPattern, followSymlinks: false
@@ -133,7 +133,7 @@ def call(Map config = [:]) {
                         when { expression { return uploadArtifact } }
                         steps {
                             script {
-                                kodiCommon.upload(env.uploadFile, publishPattern, uploadFolder, uploadSubDir)
+                                platformCommon.upload("${env.uploadFile}*", publishPattern, "${uploadFolder}/${uploadSubDir}")
                             }
                         }
                     }

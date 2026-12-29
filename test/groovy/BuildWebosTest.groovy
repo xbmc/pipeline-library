@@ -140,8 +140,8 @@ class BuildWebosTest extends DeclarativePipelineTest {
         assert scripts.any { it.contains('cmakebuildsys') }
         assert scripts.any { it.contains('export PATH=$PATH:$CLITOOL') && it.contains('make -j$BUILDTHREADS ipk') }
         assert scripts.any { it.contains('mv $WORKSPACE/build/${filename} $WORKSPACE/${uploadFile}') }
-        assert binding.getVariable('env').uploadFile == 'org.xbmc.kodi_20261216-abcd1234-master_arm.ipk'
-        assert archived == [[artifacts: 'org.xbmc.kodi_20261216-abcd1234-master_arm.ipk', followSymlinks: false]]
+        assert binding.getVariable('env').uploadFile == 'org.xbmc.kodi_20261216-abcd1234-master-7_arm.ipk'
+        assert archived == [[artifacts: 'org.xbmc.kodi_20261216-abcd1234-master-7_arm.ipk', followSymlinks: false]]
         assert uploads.isEmpty()
     }
 
@@ -190,7 +190,7 @@ class BuildWebosTest extends DeclarativePipelineTest {
         binding.getVariable('env').BUILD_CAUSE = 'TIMERTRIGGER'
         script.call()
         assert uploads[0].publishers[1].transfers[0].execCommand ==
-            '/usr/local/bin/jenkins-move-kodi.sh org.xbmc.kodi_20261216-abcd1234-master_arm.ipk nightlies/webos/master'
+            '/usr/local/bin/jenkins-move-kodi.sh org.xbmc.kodi_20261216-abcd1234-master-7_arm.ipk nightlies/webos/master'
     }
 
     @Test
@@ -198,8 +198,8 @@ class BuildWebosTest extends DeclarativePipelineTest {
         params.UPLOAD_RESULT = true
         script.call()
         assert uploads[0].publishers[1].transfers[0].execCommand ==
-            '/usr/local/bin/jenkins-move-kodi.sh org.xbmc.kodi_20261216-abcd1234-master_arm.ipk test-builds/webos'
-        assert uploads[0].publishers[0].transfers == [[sourceFiles: 'org.xbmc.kodi_20261216-abcd1234-master_arm.ipk*']]
+            '/usr/local/bin/jenkins-move-kodi.sh org.xbmc.kodi_20261216-abcd1234-master-7_arm.ipk test-builds/webos'
+        assert uploads[0].publishers[0].transfers == [[sourceFiles: 'org.xbmc.kodi_20261216-abcd1234-master-7_arm.ipk*']]
     }
 
     @Test

@@ -61,23 +61,53 @@ boolean isNightly() {
   return env.BUILD_CAUSE == 'TIMERTRIGGER' || env.UPSTREAM_BUILD_CAUSE == 'TIMERTRIGGER'
 }
 
-/** Sends the transfers to the mirrors as the freestyle jobs did: three tries, 30 seconds apart, and a failed upload doesn't fail the build. */
-void uploadToMirrors(List transfers) {
-  int attempt = 0
-  try {
-    retry(3) {
-      if (attempt++ > 0) {
-        sleep time: 30, unit: 'SECONDS'
-      }
-      sshPublisher(failOnError: true, publishers: [
-        sshPublisherDesc(configName: 'Mirrors', verbose: false, transfers: transfers),
-      ])
-    }
-  } catch (InterruptedException e) {
-    throw e
-  } catch (Exception e) {
-    echo "Upload failed: ${e.message}"
+/** Where a build is published: the nightlies' folder for its revision on a timer build, otherwise the test builds'. */
+String uploadDestination(String folder, String revision) {
+  return isNightly() ? "nightlies/${folder}/${revision}".toString() : "test-builds/${folder}".toString()
+}
+
+/**
+ * The files in the workspace that match the globs `patterns`, relative to it, with `/` for separators.
+ * A glob that matches nothing adds nothing.
+ */
+List matchingFiles(List patterns) {
+  String found
+  if (isUnix()) {
+    found = sh(returnStdout: true, script: "ls -1 -d ${patterns.join(' ')} 2>/dev/null || true")
+  } else {
+    found = bat(returnStdout: true,
+        script: "@for %%f in (${patterns.collect { it.replace('/', '\\') }.join(' ')}) do @echo %%f")
   }
+  return found.readLines().collect { it.trim() }.findAll { it }.collect { it.replace('\\', '/') }.unique().sort()
+}
+
+/**
+ * Sends the files `sourceFiles` names (globs, comma-separated, relative to the workspace) to the mirrors'
+ * staging area, and has jenkins-move-kodi.sh move `names` (bare file names, comma-separated, no globs) into
+ * `destination` (nightlies/... or test-builds/...). `flatten` stages the files without their folders. Three
+ * tries, 30 seconds apart, and the build fails if the last one does.
+ */
+void upload(String sourceFiles, String names, String destination, boolean flatten = false) {
+  echo "uploading ${sourceFiles}"
+  echo "calling /usr/local/bin/jenkins-move-kodi.sh ${names} ${destination}"
+  Map transfer = [sourceFiles: sourceFiles]
+  if (flatten) {
+    transfer.flatten = true
+  }
+  // The publisher does its own retries: a failed transfer only fails the build, so retry() never sees it
+  Map sshRetry = [retries: 2, retryDelay: 30000]
+  sshPublisher(
+    failOnError: true,
+    publishers: [
+      sshPublisherDesc(configName: 'mirrors-upload', sshRetry: sshRetry, transfers: [sshTransfer(transfer)]),
+      sshPublisherDesc(
+        configName: 'jenkins-move-kodi',
+        sshRetry: sshRetry,
+        transfers: [sshTransfer(execCommand: "/usr/local/bin/jenkins-move-kodi.sh ${names} ${destination}",
+            execTimeout: 120000)]
+      )
+    ]
+  )
 }
 
 /** Adds the status of the binary addon build to the build's summary, and marks it unstable if any failed. */
