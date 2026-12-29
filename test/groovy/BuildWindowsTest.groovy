@@ -19,8 +19,7 @@ class BuildWindowsTest extends DeclarativePipelineTest {
     List archived = []
     List junit = []
     List uploads = []
-    List sleeps = []
-    int uploadFailures = 0
+    List workspaceFiles = []
     List badges = []
     List existing = []
     List definitions = []
@@ -72,20 +71,28 @@ class BuildWindowsTest extends DeclarativePipelineTest {
                 throw new Exception('script returned exit code 1')
             }
         }
+        helper.registerAllowedMethod('isUnix', [], { -> false })
+        helper.registerAllowedMethod('bat', [Map]) { Map m -> listing((m.script =~ /\(([^)]*)\)/)[0][1].tokenize(' ')) }
         helper.registerAllowedMethod('fileExists', [String]) { String f -> f in existing }
         helper.registerAllowedMethod('archiveArtifacts', [Map]) { Map m -> archived << m }
         helper.registerAllowedMethod('junit', [Map]) { Map m -> junit << m; [failCount: testsFail ? 2 : 0] }
         helper.registerAllowedMethod('sshTransfer', [Map]) { Map m -> m }
         helper.registerAllowedMethod('sshPublisherDesc', [Map]) { Map m -> m }
-        helper.registerAllowedMethod('sshPublisher', [Map]) { Map m ->
-            uploads << m
-            if (uploads.size() <= uploadFailures) {
-                throw new Exception('connection refused')
-            }
-        }
-        helper.registerAllowedMethod('sleep', [Map]) { Map m -> sleeps << "${m.time} ${m.unit}".toString() }
+        helper.registerAllowedMethod('sshPublisher', [Map]) { Map m -> uploads << m }
+
+        workspaceFiles.addAll(['x64', 'x86', 'arm64'].collectMany { a ->
+            ['exe', 'pdb'].collect { "project/Win32BuildSetup/KodiSetup-20261216-abcdef0-master-${a}.${it}".toString() } })
+        workspaceFiles.addAll(['msix', 'appxsym', 'appx', 'cer'].collect { "project/UWPBuildSetup/Kodi-20261216-master-x64.${it}".toString() })
 
         script = loadScript('vars/buildWindows.groovy')
+    }
+
+    /** What `for %f in (patterns)` prints for the workspace's files: the ones the globs match, with backslashes. */
+    String listing(List patterns) {
+        patterns.collectMany { String pattern ->
+            String re = pattern.replace('\\', '/').split('\\*', -1).collect { java.util.regex.Pattern.quote(it) }.join('[^/]*')
+            workspaceFiles.findAll { it ==~ re }
+        }*.replace('/', '\\').join('\n')
     }
 
     @AfterEach
@@ -100,7 +107,7 @@ class BuildWindowsTest extends DeclarativePipelineTest {
     }
 
     List buildsteps() {
-        scripts.collect { s -> (s =~ /\\([\w-]+)\.bat/)[0][1] }
+        scripts.findAll { !it.startsWith('ren ') }.collect { s -> (s =~ /\\([\w-]+)\.bat/)[0][1] }
     }
 
     @Test
@@ -120,24 +127,25 @@ class BuildWindowsTest extends DeclarativePipelineTest {
 
     @Test
     void runsTheStagesInTheUnifiedOrderAndSkipsWhatIsNotAskedFor() {
+        params.UPLOAD_RESULT = false
         script.call(platform: 'x64')
         assert stagesRun == ['Checkout', 'Prepare', 'Depends', 'Build']
         assert buildsteps() == ['prepare-env', 'download-dependencies', 'download-msys2', 'make-mingwlibs', 'BuildSetup']
         stagesRun.clear()
-        params.putAll([BUILD_BINARY_ADDONS: true, RUN_TESTS: true])
+        params.putAll([BUILD_BINARY_ADDONS: true, RUN_TESTS: true, UPLOAD_RESULT: true])
         script.call(platform: 'x64')
-        assert stagesRun == ['Checkout', 'Prepare', 'Depends', 'Binary addons', 'Build', 'Tests']
+        assert stagesRun == ['Checkout', 'Prepare', 'Depends', 'Binary addons', 'Build', 'Tests', 'Upload']
     }
 
     @Test
     void readsTheFlagsAsStringsWhenTheJobHasNoParametersYet() {
-        params.putAll([BUILD_BINARY_ADDONS: 'false', RUN_TESTS: 'false'])
+        params.putAll([BUILD_BINARY_ADDONS: 'false', RUN_TESTS: 'false', UPLOAD_RESULT: 'false'])
         script.call(platform: 'x64')
         assert stagesRun == ['Checkout', 'Prepare', 'Depends', 'Build']
         stagesRun.clear()
-        params.putAll([BUILD_BINARY_ADDONS: 'true', RUN_TESTS: 'true'])
+        params.putAll([BUILD_BINARY_ADDONS: 'true', RUN_TESTS: 'true', UPLOAD_RESULT: 'true'])
         script.call(platform: 'x64')
-        assert stagesRun == ['Checkout', 'Prepare', 'Depends', 'Binary addons', 'Build', 'Tests']
+        assert stagesRun == ['Checkout', 'Prepare', 'Depends', 'Binary addons', 'Build', 'Tests', 'Upload']
     }
 
     @Test
@@ -204,18 +212,30 @@ class BuildWindowsTest extends DeclarativePipelineTest {
     @Test
     void publishesTheTestsAndUploadsTheInstaller() {
         existing << 'kodi-build.x64/gtestresults.xml'
-        params.putAll([UPLOAD_RESULT: true, Revision: 'master'])
+        params.putAll([UPLOAD_RESULT: true, Revision: 'master', RUN_TESTS: true])
         script.call(platform: 'x64')
         assert archived == [[artifacts: 'kodi-build.x64/gtestresults.xml', allowEmptyArchive: true],
             [artifacts: 'project/Win32BuildSetup/*Setup-*-x64.exe', allowEmptyArchive: false]]
         assert junit == [[testResults: 'kodi-build.x64/gtestresults.xml', checksName: 'Tests']]
         assert badges == [['C:/ws/cmake/addons/.success', 'C:/ws/cmake/addons/.failure']]
-        Map desc = uploads[0].publishers[0]
-        assert desc.configName == 'Mirrors'
-        assert !desc.verbose
-        assert desc.transfers == [[sourceFiles: 'project/Win32BuildSetup/*Setup-*', removePrefix: 'project/Win32BuildSetup',
-            remoteDirectory: 'upload', flatten: false, execTimeout: 120000,
-            execCommand: 'mv upload/*Setup-*-x64.* /var/www/downloads/test-builds/windows/win64/']]
+        assert uploads.size() == 1
+        List descs = uploads[0].publishers
+        assert descs*.configName == ['mirrors-upload', 'jenkins-move-kodi']
+        assert descs[0].transfers == [[sourceFiles: 'project/Win32BuildSetup/KodiSetup-20261216-abcdef0-master-7-x64.exe,' +
+            'project/Win32BuildSetup/KodiSetup-20261216-abcdef0-master-7-x64.pdb', flatten: true]]
+        assert descs[1].transfers == [[execCommand: '/usr/local/bin/jenkins-move-kodi.sh ' +
+            'KodiSetup-20261216-abcdef0-master-7-x64.exe,KodiSetup-20261216-abcdef0-master-7-x64.pdb test-builds/windows/win64', execTimeout: 120000]]
+    }
+
+    @Test
+    void renamesThePackagesToCarryTheBuildNumber() {
+        params.putAll([UPLOAD_RESULT: true, Revision: 'master'])
+        script.call(platform: 'x64')
+
+        assert scripts.findAll { it.startsWith('ren ') } == ['exe', 'pdb'].collect {
+            'ren "project\\Win32BuildSetup\\KodiSetup-20261216-abcdef0-master-x64.' + it + '" ' +
+                '"KodiSetup-20261216-abcdef0-master-7-x64.' + it + '"'
+        }
     }
 
     @Test
@@ -223,37 +243,43 @@ class BuildWindowsTest extends DeclarativePipelineTest {
         params.putAll([UPLOAD_RESULT: true, Revision: 'master'])
         binding.getVariable('env').BUILD_CAUSE = 'TIMERTRIGGER'
         script.call(platform: 'win32')
-        assert uploads[0].publishers[0].transfers[0].execCommand ==
-            '''if [ -f "/var/www/downloads/nightlies/windows/win32/master" ]; then rm -f "/var/www/downloads/nightlies/windows/win32/master"; fi
-mkdir -p "/var/www/downloads/nightlies/windows/win32/master"
-mv upload/*Setup-*-x86.exe "/var/www/downloads/nightlies/windows/win32/master/"'''
+        assert uploads[0].publishers[0].transfers == [[sourceFiles: 'project/Win32BuildSetup/KodiSetup-20261216-abcdef0-master-7-x86.exe',
+            flatten: true]]
+        assert uploads[0].publishers[1].transfers[0].execCommand == '/usr/local/bin/jenkins-move-kodi.sh ' +
+            'KodiSetup-20261216-abcdef0-master-7-x86.exe nightlies/windows/win32/master'
     }
 
     @Test
-    void retriesTheUploadAfterAFailure() {
+    void failsTheBuildWhenAnInstallerIsMissing() {
         params.putAll([UPLOAD_RESULT: true, Revision: 'master'])
-        uploadFailures = 2
-        script.call(platform: 'win32')
-        assert uploads.size() == 3
-        assert uploads.every { it.failOnError }
-        assert retries.contains(3)
-        assert sleeps == ['30 SECONDS', '30 SECONDS']
-        assert binding.getVariable('currentBuild').currentResult == 'SUCCESS'
+        workspaceFiles.removeAll { it.endsWith('-x86.exe') || it.endsWith('-x86.pdb') }
+        try {
+            script.call(platform: 'win32')
+            assert false
+        } catch (Exception e) {
+            assert (e.cause ?: e).message == 'buildWindows: no file matches project/Win32BuildSetup/*Setup-*-x86.exe'
+        }
+        assert uploads.isEmpty()
     }
 
     @Test
-    void doesNotFailTheBuildWhenTheUploadKeepsFailing() {
+    void failsATestBuildThatHasOnlyTheSymbols() {
         params.putAll([UPLOAD_RESULT: true, Revision: 'master'])
-        uploadFailures = 99
-        script.call(platform: 'win32')
-        assert uploads.size() == 3
-        assert binding.getVariable('currentBuild').currentResult == 'SUCCESS'
+        workspaceFiles.removeAll { it.endsWith('-x86.exe') }
+        try {
+            script.call(platform: 'win32')
+            assert false
+        } catch (Exception e) {
+            assert (e.cause ?: e).message == 'buildWindows: no file matches project/Win32BuildSetup/*Setup-*-x86.exe'
+        }
+        assert uploads.isEmpty()
     }
 
     @Test
     void doesNotUploadWhenTheTestsFail() {
         existing << 'kodi-build.x64/gtestresults.xml'
         testsFail = true
+        params.RUN_TESTS = true
         script.call(platform: 'x64')
         assert junit.size() == 1
         assert binding.getVariable('currentBuild').result == 'FAILURE'
@@ -314,26 +340,26 @@ mv upload/*Setup-*-x86.exe "/var/www/downloads/nightlies/windows/win32/master/"'
     void uploadsEachUWPPackage() {
         params.putAll([UPLOAD_RESULT: true, Revision: 'master'])
         script.call(platform: 'x64-uwp')
-        Map desc = uploads[0].publishers[0]
-        assert !desc.verbose
-        assert desc.transfers*.sourceFiles == ['project/UWPBuildSetup/*-x64.msix', 'project/UWPBuildSetup/*-x64.appxsym',
-            'project/UWPBuildSetup/*-x64.appx', 'project/UWPBuildSetup/*-x64.cer']
-        assert desc.transfers*.removePrefix.every { it == 'project/UWPBuildSetup' }
-        assert desc.transfers*.execCommand == [
-            'mv upload/*-x64.msix /var/www/downloads/test-builds/windows/uwp64/',
-            'mv upload/*-x64.appxsym /var/www/downloads/test-builds/windows/uwp64/',
-            'mv upload/*-x64.appx /var/www/downloads/test-builds/windows/uwp64/ || /bin/true',
-            'mv upload/*-x64.cer /var/www/downloads/test-builds/windows/uwp64/']
+        String base = 'project/UWPBuildSetup/Kodi-20261216-master-7-x64'
+        assert uploads[0].publishers[0].transfers == [[sourceFiles: "${base}.msix,${base}.appxsym,${base}.appx,${base}.cer",
+            flatten: true]]
+        assert uploads[0].publishers[1].transfers[0].execCommand == '/usr/local/bin/jenkins-move-kodi.sh ' +
+            'Kodi-20261216-master-7-x64.msix,Kodi-20261216-master-7-x64.appxsym,Kodi-20261216-master-7-x64.appx,' +
+            'Kodi-20261216-master-7-x64.cer test-builds/windows/uwp64'
 
         uploads.clear()
         binding.getVariable('env').UPSTREAM_BUILD_CAUSE = 'TIMERTRIGGER'
         script.call(platform: 'x64-uwp')
-        List commands = uploads[0].publishers[0].transfers*.execCommand
-        assert commands*.readLines()*.last() == [
-            'mv upload/*-x64.msix "/var/www/downloads/nightlies/windows/uwp64/master/"',
-            'mv upload/*-x64.appxsym "/var/www/downloads/nightlies/windows/uwp64/master/"',
-            'mv upload/*-x64.appx "/var/www/downloads/nightlies/windows/uwp64/master/" || /bin/true',
-            'mv upload/*-x64.cer "/var/www/downloads/nightlies/windows/uwp64/master/" || /bin/true']
+        assert uploads[0].publishers[1].transfers[0].execCommand.endsWith(' nightlies/windows/uwp64/master')
+    }
+
+    @Test
+    void uploadsWithoutTheUWPPackagesThatMayBeMissing() {
+        params.putAll([UPLOAD_RESULT: true, Revision: 'master'])
+        workspaceFiles.removeAll { it.endsWith('.appx') }
+        script.call(platform: 'x64-uwp')
+        assert uploads[0].publishers[0].transfers[0].sourceFiles.tokenize(',')*.tokenize('.').collect { it.last() } ==
+            ['msix', 'appxsym', 'cer']
     }
 
     @Test
@@ -347,7 +373,7 @@ mv upload/*Setup-*-x86.exe "/var/www/downloads/nightlies/windows/win32/master/"'
     @Test
     void allowsAMissingInstallerOnlyInAFailedBuild() {
         binding.getVariable('currentBuild').currentResult = 'FAILURE'
-        script.publishResults(script.PLATFORMS.win32, 'master', true)
+        script.publishResults(script.PLATFORMS.win32)
         assert archived == [[artifacts: 'project/Win32BuildSetup/*Setup-*-x86.exe', allowEmptyArchive: true]]
         assert badges.size() == 1
         assert uploads.isEmpty()

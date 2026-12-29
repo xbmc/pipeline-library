@@ -118,18 +118,6 @@ class KodiCommonTest extends BasePipelineTest {
     }
 
     @Test
-    void uploadsToTheMirrorsAndMovesTheFiles() {
-        script.upload('kodi-1-x86', 'kodi-1-x86.apk,kodi-1-x86.aab', 'test-builds', 'android/x86')
-        assert publishers[0].failOnError
-        assert retries == 3
-        List<Map> descs = publishers[0].publishers
-        assert descs*.configName == ['mirrors-upload', 'jenkins-move-kodi']
-        assert descs[0].transfers == [[sourceFiles: 'kodi-1-x86*']]
-        assert descs[1].transfers == [[execCommand:
-            '/usr/local/bin/jenkins-move-kodi.sh kodi-1-x86.apk,kodi-1-x86.aab test-builds/android/x86']]
-    }
-
-    @Test
     void givesAReleaseBranchOfXbmcAWorkspaceOfItsOwn() {
         params.putAll([GITHUB_REPO: 'xbmc', Revision: 'Piers'])
         binding.getVariable('env').putAll([JOB_BASE_NAME: 'webos-docker'])

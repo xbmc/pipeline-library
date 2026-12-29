@@ -140,7 +140,7 @@ class BuildWasmTest extends DeclarativePipelineTest {
         assert scripts.any { it.contains('binary-addons') }
         assert scripts.any { it.contains('cmakebuildsys') }
         assert scripts.any { it.contains('make -j$BUILDTHREADS package') }
-        assert scripts.any { it.contains("--transform 's,^wasm_packaging,kodi-20261216-abcd1234-master-wasm,'") }
+        assert scripts.any { it.contains("--transform 's,^wasm_packaging,kodi-20261216-abcd1234-master-7-wasm,'") }
         assert archived == [[artifacts: 'build/wasm_packaging/**', followSymlinks: false]]
         assert uploads.isEmpty()
     }
@@ -183,7 +183,7 @@ class BuildWasmTest extends DeclarativePipelineTest {
         binding.getVariable('env').BUILD_CAUSE = 'TIMERTRIGGER'
         script.call()
         assert uploads[0].publishers[1].transfers[0].execCommand ==
-            '/usr/local/bin/jenkins-move-kodi.sh kodi-20261216-abcd1234-master-wasm.tar.gz nightlies/wasm/master'
+            '/usr/local/bin/jenkins-move-kodi.sh kodi-20261216-abcd1234-master-7-wasm.tar.gz nightlies/wasm/master'
     }
 
     @Test
@@ -191,8 +191,8 @@ class BuildWasmTest extends DeclarativePipelineTest {
         params.UPLOAD_RESULT = true
         script.call()
         assert uploads[0].publishers[1].transfers[0].execCommand ==
-            '/usr/local/bin/jenkins-move-kodi.sh kodi-20261216-abcd1234-master-wasm.tar.gz test-builds/wasm'
-        assert uploads[0].publishers[0].transfers == [[sourceFiles: 'kodi-20261216-abcd1234-master-wasm*']]
+            '/usr/local/bin/jenkins-move-kodi.sh kodi-20261216-abcd1234-master-7-wasm.tar.gz test-builds/wasm'
+        assert uploads[0].publishers[0].transfers == [[sourceFiles: 'kodi-20261216-abcd1234-master-7-wasm*']]
     }
 
     @Test

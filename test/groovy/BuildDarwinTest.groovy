@@ -21,8 +21,7 @@ class BuildDarwinTest extends DeclarativePipelineTest {
     int failures = 0
     List issues = []
     List uploads = []
-    List sleeps = []
-    int uploadFailures = 0
+    List workspaceFiles = []
     List badges = []
     List definitions = []
     Map discarder
@@ -70,6 +69,8 @@ class BuildDarwinTest extends DeclarativePipelineTest {
         helper.registerAllowedMethod('file', [Map]) { Map m -> m.credentialsId }
         helper.registerAllowedMethod('withEnv', [List, Closure]) { List e, Closure body -> environments << e; body() }
         helper.registerAllowedMethod('withCredentials', [List, Closure]) { List c, Closure body -> credentials = c; body() }
+        helper.registerAllowedMethod('isUnix', [], { -> true })
+        helper.registerAllowedMethod('sh', [Map]) { Map m -> listing((m.script =~ /ls -1 -d (.*?) 2>/)[0][1].tokenize(' ')) }
         helper.registerAllowedMethod('sh', [String]) { String s ->
             scripts << s
             if (failOn && s.contains(failOn)) {
@@ -85,15 +86,23 @@ class BuildDarwinTest extends DeclarativePipelineTest {
         helper.registerAllowedMethod('recordIssues', [Map]) { Map m -> issues << m }
         helper.registerAllowedMethod('sshTransfer', [Map]) { Map m -> m }
         helper.registerAllowedMethod('sshPublisherDesc', [Map]) { Map m -> m }
-        helper.registerAllowedMethod('sshPublisher', [Map]) { Map m ->
-            uploads << m
-            if (uploads.size() <= uploadFailures) {
-                throw new Exception('connection refused')
-            }
-        }
-        helper.registerAllowedMethod('sleep', [Map]) { Map m -> sleeps << "${m.time} ${m.unit}".toString() }
+        helper.registerAllowedMethod('sshPublisher', [Map]) { Map m -> uploads << m }
+
+        workspaceFiles.addAll(['tools/darwin/packaging/osx/kodi-20261216-abcdef0-master-x86_64.dmg',
+            'tools/darwin/packaging/osx/kodi-20261216-abcdef0-master-arm64.dmg',
+            'tools/darwin/packaging/ios/kodi-20261216-abcdef0-master-ios64.deb',
+            'tools/darwin/packaging/ios/kodi-20261216-abcdef0-master-ios64.ipa',
+            'tools/darwin/packaging/tvos/kodi-20261216-abcdef0-master-tvos.deb'])
 
         script = loadScript('vars/buildDarwin.groovy')
+    }
+
+    /** What `ls -1 -d <patterns>` prints for the workspace's files: the ones the globs match. */
+    String listing(List patterns) {
+        patterns.collectMany { String pattern ->
+            String re = pattern.split('\\*', -1).collect { java.util.regex.Pattern.quote(it) }.join('[^/]*')
+            workspaceFiles.findAll { it ==~ re }
+        }.join('\n')
     }
 
     @AfterEach
@@ -131,24 +140,25 @@ class BuildDarwinTest extends DeclarativePipelineTest {
 
     @Test
     void runsTheStagesInTheUnifiedOrderAndSkipsTheTestsWhenNotAsked() {
+        params.UPLOAD_RESULT = false
         script.call(platform: 'osx64')
         assert stagesRun == ['Checkout', 'Prepare', 'Depends', 'Build', 'Package']
         assert !scripts.any { it.contains('run-tests') }
         stagesRun.clear()
-        params.RUN_TESTS = true
+        params.putAll([RUN_TESTS: true, UPLOAD_RESULT: true])
         script.call(platform: 'osx64')
-        assert stagesRun == ['Checkout', 'Prepare', 'Depends', 'Build', 'Package', 'Tests']
+        assert stagesRun == ['Checkout', 'Prepare', 'Depends', 'Build', 'Package', 'Tests', 'Upload']
     }
 
     @Test
     void readsRunTestsAsAStringWhenTheJobHasNoParametersYet() {
-        params.RUN_TESTS = 'false'
+        params.putAll([RUN_TESTS: 'false', UPLOAD_RESULT: 'false'])
         script.call(platform: 'osx64')
         assert stagesRun == ['Checkout', 'Prepare', 'Depends', 'Build', 'Package']
         stagesRun.clear()
-        params.RUN_TESTS = 'true'
+        params.putAll([RUN_TESTS: 'true', UPLOAD_RESULT: 'true'])
         script.call(platform: 'osx64')
-        assert stagesRun == ['Checkout', 'Prepare', 'Depends', 'Build', 'Package', 'Tests']
+        assert stagesRun == ['Checkout', 'Prepare', 'Depends', 'Build', 'Package', 'Tests', 'Upload']
     }
 
     @Test
@@ -233,30 +243,25 @@ class BuildDarwinTest extends DeclarativePipelineTest {
         script.call(platform: 'osx-arm64')
         assert archived == [[artifacts: 'tools/darwin/packaging/*osx/*arm64.dmg', allowEmptyArchive: false]]
         assert uploads.size() == 1
-        Map desc = uploads[0].publishers[0]
-        assert desc.configName == 'Mirrors'
-        assert desc.transfers[0].sourceFiles == 'tools/darwin/packaging/*osx/*arm64.dmg'
-        assert desc.transfers[0].execCommand == 'mv upload/*arm64.dmg /var/www/downloads/test-builds/osx/arm64/'
+        List descs = uploads[0].publishers
+        assert descs*.configName == ['mirrors-upload', 'jenkins-move-kodi']
+        assert descs[0].transfers == [[sourceFiles: 'tools/darwin/packaging/osx/kodi-20261216-abcdef0-master-arm64.dmg',
+            flatten: true]]
+        assert descs[1].transfers[0].execCommand ==
+            '/usr/local/bin/jenkins-move-kodi.sh kodi-20261216-abcdef0-master-arm64.dmg test-builds/osx/arm64'
     }
 
     @Test
-    void retriesTheUploadAfterAFailure() {
+    void failsTheBuildWhenThePackageIsMissing() {
         params.putAll([UPLOAD_RESULT: true, Revision: 'master'])
-        uploadFailures = 2
-        script.call(platform: 'osx-arm64')
-        assert uploads.size() == 3
-        assert uploads.every { it.failOnError }
-        assert sleeps == ['30 SECONDS', '30 SECONDS']
-        assert binding.getVariable('currentBuild').currentResult == 'SUCCESS'
-    }
-
-    @Test
-    void doesNotFailTheBuildWhenTheUploadKeepsFailing() {
-        params.putAll([UPLOAD_RESULT: true, Revision: 'master'])
-        uploadFailures = 99
-        script.call(platform: 'osx-arm64')
-        assert uploads.size() == 3
-        assert binding.getVariable('currentBuild').currentResult == 'SUCCESS'
+        workspaceFiles.removeAll { it.endsWith('arm64.dmg') }
+        try {
+            script.call(platform: 'osx-arm64')
+            assert false
+        } catch (Exception e) {
+            assert (e.cause ?: e).message == 'buildDarwin: no file matches tools/darwin/packaging/*osx/*arm64.dmg'
+        }
+        assert uploads.isEmpty()
     }
 
     @Test
@@ -264,16 +269,15 @@ class BuildDarwinTest extends DeclarativePipelineTest {
         params.putAll([UPLOAD_RESULT: true, Revision: 'master'])
         binding.getVariable('env').UPSTREAM_BUILD_CAUSE = 'TIMERTRIGGER'
         script.call(platform: 'osx64')
-        assert uploads[0].publishers[0].transfers[0].execCommand ==
-            '''if [ -f "/var/www/downloads/nightlies/osx/x86_64/master" ]; then rm -f "/var/www/downloads/nightlies/osx/x86_64/master"; fi
-mkdir -p "/var/www/downloads/nightlies/osx/x86_64/master"
-mv upload/*x86_64.dmg "/var/www/downloads/nightlies/osx/x86_64/master/"'''
+        assert uploads[0].publishers[1].transfers[0].execCommand ==
+            '/usr/local/bin/jenkins-move-kodi.sh kodi-20261216-abcdef0-master-x86_64.dmg nightlies/osx/x86_64/master'
     }
 
     @Test
     void failsTheBuildAndDoesNotUploadWhenATestFailed() {
         testResults = true
         failures = 1
+        params.RUN_TESTS = true
         script.call(platform: 'osx64')
         assert binding.getVariable('currentBuild').result == 'FAILURE'
         assert uploads.isEmpty()
@@ -282,7 +286,7 @@ mv upload/*x86_64.dmg "/var/www/downloads/nightlies/osx/x86_64/master/"'''
 
     @Test
     void keepsTheDmgInsteadOfUploadingIt() {
-        params.UPLOAD_RESULT = false
+        params.putAll([UPLOAD_RESULT: false, RUN_TESTS: true])
         testResults = true
         script.call(platform: 'osx64')
         assert uploads.isEmpty()
@@ -312,10 +316,9 @@ mv upload/*x86_64.dmg "/var/www/downloads/nightlies/osx/x86_64/master/"'''
     }
 
     @Test
-    void neitherUploadsNorGatesAFailedBuild() {
+    void doesNotGateAFailedBuild() {
         binding.getVariable('currentBuild').currentResult = 'FAILURE'
-        script.publishResults(script.PLATFORMS.osx64, 'master', true)
-        assert uploads.isEmpty()
+        script.publishResults(script.PLATFORMS.osx64)
         assert issues.isEmpty()
         assert badges.size() == 1
     }
@@ -329,7 +332,7 @@ mv upload/*x86_64.dmg "/var/www/downloads/nightlies/osx/x86_64/master/"'''
         script.call(platform: 'ios')
         assert buildsteps() == ['prepare-depends', 'configure-depends', 'make-depends', 'prepare-xbmc', 'configure-xbmc',
             'make-xbmc', 'package']
-        assert stagesRun == ['Checkout', 'Prepare', 'Depends', 'Build', 'Package']
+        assert stagesRun == ['Checkout', 'Prepare', 'Depends', 'Build', 'Package', 'Upload']
         assert credentials.isEmpty()
         assert junit.isEmpty()
         assert nodes() == ['ios-aarch64']
@@ -339,8 +342,8 @@ mv upload/*x86_64.dmg "/var/www/downloads/nightlies/osx/x86_64/master/"'''
         assert archived == [
             [artifacts: 'tools/darwin/packaging/*ios/*-ios64.deb,tools/darwin/packaging/*ios/*-ios64.ipa', allowEmptyArchive: false],
             [artifacts: 'tools/darwin/packaging/*ios/*_symbols.txz', allowEmptyArchive: true, followSymlinks: false]]
-        assert uploads[0].publishers[0].transfers[0].execCommand ==
-            'mv upload/*-ios64.{deb,ipa} /var/www/downloads/test-builds/darwin/ios-arm64/'
+        assert uploads[0].publishers[1].transfers[0].execCommand == '/usr/local/bin/jenkins-move-kodi.sh ' +
+            'kodi-20261216-abcdef0-master-ios64.deb,kodi-20261216-abcdef0-master-ios64.ipa test-builds/darwin/ios-arm64'
         assert issues[0].filters == ['exclude:-Wshorten-64-to-32', 'include:xbmc/.*', 'exclude:.*/tools/depends/.*']
         assert issues[0].qualityGates == [[threshold: 11, type: 'TOTAL', criticality: 'FAILURE']]
     }
@@ -361,7 +364,7 @@ mv upload/*x86_64.dmg "/var/www/downloads/nightlies/osx/x86_64/master/"'''
     @Test
     void allowsAMissingDmgOnlyInAFailedBuild() {
         binding.getVariable('currentBuild').currentResult = 'FAILURE'
-        script.publishResults(script.PLATFORMS.osx64, 'master', false)
+        script.publishResults(script.PLATFORMS.osx64)
         assert archived == [[artifacts: 'tools/darwin/packaging/*osx/*x86_64.dmg', allowEmptyArchive: true]]
     }
 
