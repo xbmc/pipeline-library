@@ -69,6 +69,15 @@ class KodiCommonTest extends BasePipelineTest {
     }
 
     @Test
+    void checksOutMasterOfXbmcBeforeTheJobHasParameters() {
+        params.clear()
+        binding.getVariable('env').remove('Revision')
+        script.checkoutScm()
+        assert checkouts[0].branches == [[name: 'master']]
+        assert checkouts[0].userRemoteConfigs[0].url == 'https://github.com/xbmc/xbmc.git'
+    }
+
+    @Test
     void fetchesThePullRequestRefsOfATriggeredBuild() {
         binding.getVariable('env').putAll([ghprbPullId: '123 '])
         script.checkoutScm()

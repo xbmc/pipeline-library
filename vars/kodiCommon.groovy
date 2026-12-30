@@ -4,11 +4,11 @@
 
 /** Names the pull request to build, if a trigger passed one, and checks the revision out. */
 void checkoutScm() {
-  env.GITHUB_REPO = params.GITHUB_REPO.trim()
+  env.GITHUB_REPO = (params.GITHUB_REPO ?: 'xbmc').trim()
   if (env.ghprbPullId && env.ghprbPullId != 'null') {
     env.PULLID = env.ghprbPullId.trim()
   }
-  platformCommon.checkoutRevision(env.GITHUB_REPO, env.Revision, env.PULLID ?: null)
+  platformCommon.checkoutRevision(env.GITHUB_REPO, env.Revision ?: 'master', env.PULLID ?: null)
 }
 
 /** Sets BUILD_DEPENDS to 'no' if the depends of the last successful build match `verifyHash` and the tree's. */
