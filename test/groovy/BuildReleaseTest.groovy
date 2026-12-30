@@ -238,4 +238,39 @@ class BuildReleaseTest extends DeclarativePipelineTest {
         params.GIT_HASH = ''
         fails('Give the GIT_HASH or the TAG')
     }
+
+    /** Runs the dry run's commands on a mirror holding `files` in test-builds, and returns what it says. */
+    List dryRun(List<String> files) {
+        File root = java.nio.file.Files.createTempDirectory('mirror').toFile()
+        File source = new File(root, 'test-builds/android/arm64-v8a')
+        source.mkdirs()
+        new File(root, 'releases/android/arm64-v8a').mkdirs()
+        files.each { new File(source, it).text = '' }
+        params.DRY_RUN = 'true'
+        script.call()
+        Process p = new ProcessBuilder('bash', '-c', commands().replace('/var/www/downloads', root.path))
+            .redirectErrorStream(true).start()
+        String output = p.inputStream.text
+        int status = p.waitFor()
+        root.deleteDir()
+        return [status, output]
+    }
+
+    @Test
+    void takesTheHighestBuildNumberOfTheUploadsOfOneBuild() {
+        def (status, output) = dryRun(['kodi-20261222-c045261a-Piers-459-arm64-v8a.apk',
+                                       'kodi-20261224-c045261a-Piers-1001-arm64-v8a.apk',
+                                       'kodi-20261221-c045261a-Piers-arm64-v8a.apk'])
+        assert status == 0
+        assert output =~ /would link \S+Piers-1001-arm64-v8a\.apk -> /
+    }
+
+    @Test
+    void takesNeitherOfTwoDifferentBuildsOfACommit() {
+        def (status, output) = dryRun(['kodi-20261222-c045261a-Piers-459-arm64-v8a.apk',
+                                       'kodi-20261222-c045261a-my-branch-460-arm64-v8a.apk'])
+        assert status == 1
+        assert output.contains('ERROR: 2 files named')
+        assert output.contains('my-branch-460')
+    }
 }

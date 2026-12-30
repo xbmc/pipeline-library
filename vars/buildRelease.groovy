@@ -3,9 +3,10 @@
  * tag) in test-builds or nightlies is hard linked into releases, or into snapshots for an alpha.
  * It replaces the MIRROR-RELEASE and MIRROR-PreRelease freestyle jobs.
  *
- * Every selected platform must have exactly one matching build and no release of that name yet
+ * Every selected platform must have a matching build and no release of that name yet
  * (unless OVERWRITE is on), and all are checked before anything is linked, so that a release is not
- * left half published. If a link fails, the files added before it are removed again; files that
+ * left half published. Of several uploads of one build, whose names differ only in date and build
+ * number, the one with the highest build number is taken. If a link fails, the files added before it are removed again; files that
  * OVERWRITE replaced stay replaced. DRY_RUN does the checks and lists the links without making them.
  */
 
@@ -224,16 +225,41 @@ String remoteScript(Map values) {
     'status=0',
     'from=()',
     'to=()',
+    // Prints the highest build number of several uploads of one build, or fails for different builds
+    'newest() {',
+    """  local tail='(-([0-9]+))?((-(armeabi-v7a|arm64-v8a|x86_64|x86|x64|arm64|ios64|tvos)|_arm)\\.[a-z]+)\$'""".toString(),
+    '  local file name key number first="" best="" max=-1 tie=',
+    '  while IFS= read -r file; do',
+    '    name="${file##*/}"',
+    '    [[ $name =~ $tail ]] || return 1',
+    '    number="${BASH_REMATCH[2]:-0}"',
+    '    key="${name%"${BASH_REMATCH[0]}"}${BASH_REMATCH[3]}"',
+    '    [[ $key =~ ^(.*[-_])[0-9]{8}-(.*)$ ]] && key="${BASH_REMATCH[1]}${BASH_REMATCH[2]}"',
+    '    [ -z "$first" ] && first="$key"',
+    '    [ "$key" = "$first" ] || return 1',
+    '    if [ "$number" -gt "$max" ]; then',
+    '      max="$number"; best="$file"; tie=',
+    '    elif [ "$number" -eq "$max" ]; then',
+    '      tie=1',
+    '    fi',
+    '  done <<< "$1"',
+    '  [ -z "$tie" ] && printf "%s" "$best"',
+    '}',
     'check() {',
-    '  local dir="$1" match="$2" dest="$3" optional="${4:-}" found count',
+    '  local dir="$1" match="$2" dest="$3" optional="${4:-}" found count best',
     "  found=\$(find \"\$SRC/\$dir\" -maxdepth ${depth} -type f -name \"*\${HASH}*\${match}\" 2>/dev/null)",
     '  count=$(printf "%s" "$found" | grep -c .)',
     '  if [ "$count" -eq 0 ] && [ -n "$optional" ]; then',
     '    echo "No file named *${HASH}*${match} in $SRC/$dir, leaving it out"',
     '    return',
     '  fi',
+    '  if [ "$count" -gt 1 ] && best=$(newest "$found"); then',
+    '    echo "Taking ${best##*/}, the newest of:"; printf "%s\\n" "$found"',
+    '    found="$best"; count=1',
+    '  fi',
     '  if [ "$count" -ne 1 ]; then',
     '    echo "ERROR: $count files named *${HASH}*${match} in $SRC/$dir"',
+    '    printf "%s\\n" "$found"',
     '    status=1; return',
     '  fi',
     '  if [ -e "$DEST/$dest" ] && [ "$OVERWRITE" != true ]; then',
