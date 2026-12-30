@@ -185,6 +185,11 @@ void publishResults(Map p) {
   // A missing package fails a build that hasn't already failed
   archiveArtifacts artifacts: p.packages, allowEmptyArchive: !built
   platformCommon.addonStatusBadge("${env.WORKSPACE}/cmake/addons/.success", "${env.WORKSPACE}/cmake/addons/.failure")
+  // No quality gate, so warnings are recorded without failing the build. Blaming
+  // every file with a warning takes minutes on UWP.
+  if (built) {
+    recordIssues tools: [msBuild()], skipBlames: true, filters: [includeFile('xbmc/.*'), excludeFile('.*/tools/depends/.*')]
+  }
 }
 
 /** Runs batch steps with the temporary folders and limits the freestyle jobs set. */
