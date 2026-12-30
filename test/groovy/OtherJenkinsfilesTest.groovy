@@ -38,7 +38,7 @@ class OtherJenkinsfilesTest extends BasePipelineTest {
         ['arm', 'arm64', 'x86', 'x86_64'].each { arch ->
             runScript("android-${arch}/Jenkinsfile")
             assert validParams('buildAndroid').containsAll(args.keySet())
-            assert args == [arch: arch, buildthreads: 64, qualityGateThreshold: 6]
+            assert args == [arch: arch, qualityGateThreshold: 6]
         }
     }
 }
