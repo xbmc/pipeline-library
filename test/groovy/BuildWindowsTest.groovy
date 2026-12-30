@@ -35,7 +35,7 @@ class BuildWindowsTest extends DeclarativePipelineTest {
         common = loadScript('vars/platformCommon.groovy')
         common.metaClass.addonStatusBadge = { String ok, String failed -> badges << [ok, failed] }
         binding.setVariable('platformCommon', common)
-        binding.getVariable('env').putAll([JOB_BASE_NAME: 'WIN-64-pipeline', BUILD_NUMBER: '7', WORKSPACE: 'C:/ws',
+        binding.getVariable('env').putAll([JOB_BASE_NAME: 'WIN-64-pipeline', BUILD_NUMBER: '7', BUILD_TIMESTAMP: '20261218', WORKSPACE: 'C:/ws',
             BUILD_TAG: 'jenkins-WIN-64-pipeline-7'])
         binding.getVariable('currentBuild').currentResult = 'SUCCESS'
         binding.setVariable('params', params)
@@ -221,10 +221,10 @@ class BuildWindowsTest extends DeclarativePipelineTest {
         assert uploads.size() == 1
         List descs = uploads[0].publishers
         assert descs*.configName == ['mirrors-upload', 'jenkins-move-kodi']
-        assert descs[0].transfers == [[sourceFiles: 'project/Win32BuildSetup/KodiSetup-20261216-abcdef0-master-7-x64.exe,' +
-            'project/Win32BuildSetup/KodiSetup-20261216-abcdef0-master-7-x64.pdb', flatten: true]]
+        assert descs[0].transfers == [[sourceFiles: 'project/Win32BuildSetup/KodiSetup-20261218-abcdef0-master-7-x64.exe,' +
+            'project/Win32BuildSetup/KodiSetup-20261218-abcdef0-master-7-x64.pdb', flatten: true]]
         assert descs[1].transfers == [[execCommand: '/usr/local/bin/jenkins-move-kodi.sh ' +
-            'KodiSetup-20261216-abcdef0-master-7-x64.exe,KodiSetup-20261216-abcdef0-master-7-x64.pdb test-builds/windows/win64', execTimeout: 120000]]
+            'KodiSetup-20261218-abcdef0-master-7-x64.exe,KodiSetup-20261218-abcdef0-master-7-x64.pdb test-builds/windows/win64', execTimeout: 120000]]
     }
 
     @Test
@@ -234,7 +234,7 @@ class BuildWindowsTest extends DeclarativePipelineTest {
 
         assert scripts.findAll { it.startsWith('ren ') } == ['exe', 'pdb'].collect {
             'ren "project\\Win32BuildSetup\\KodiSetup-20261216-abcdef0-master-x64.' + it + '" ' +
-                '"KodiSetup-20261216-abcdef0-master-7-x64.' + it + '"'
+                '"KodiSetup-20261218-abcdef0-master-7-x64.' + it + '"'
         }
     }
 
@@ -243,10 +243,10 @@ class BuildWindowsTest extends DeclarativePipelineTest {
         params.putAll([UPLOAD_RESULT: true, Revision: 'master'])
         binding.getVariable('env').BUILD_CAUSE = 'TIMERTRIGGER'
         script.call(platform: 'win32')
-        assert uploads[0].publishers[0].transfers == [[sourceFiles: 'project/Win32BuildSetup/KodiSetup-20261216-abcdef0-master-7-x86.exe',
+        assert uploads[0].publishers[0].transfers == [[sourceFiles: 'project/Win32BuildSetup/KodiSetup-20261218-abcdef0-master-7-x86.exe',
             flatten: true]]
         assert uploads[0].publishers[1].transfers[0].execCommand == '/usr/local/bin/jenkins-move-kodi.sh ' +
-            'KodiSetup-20261216-abcdef0-master-7-x86.exe nightlies/windows/win32/master'
+            'KodiSetup-20261218-abcdef0-master-7-x86.exe nightlies/windows/win32/master'
     }
 
     @Test
@@ -340,12 +340,12 @@ class BuildWindowsTest extends DeclarativePipelineTest {
     void uploadsEachUWPPackage() {
         params.putAll([UPLOAD_RESULT: true, Revision: 'master'])
         script.call(platform: 'x64-uwp')
-        String base = 'project/UWPBuildSetup/Kodi-20261216-master-7-x64'
+        String base = 'project/UWPBuildSetup/Kodi-20261218-master-7-x64'
         assert uploads[0].publishers[0].transfers == [[sourceFiles: "${base}.msix,${base}.appxsym,${base}.appx,${base}.cer",
             flatten: true]]
         assert uploads[0].publishers[1].transfers[0].execCommand == '/usr/local/bin/jenkins-move-kodi.sh ' +
-            'Kodi-20261216-master-7-x64.msix,Kodi-20261216-master-7-x64.appxsym,Kodi-20261216-master-7-x64.appx,' +
-            'Kodi-20261216-master-7-x64.cer test-builds/windows/uwp64'
+            'Kodi-20261218-master-7-x64.msix,Kodi-20261218-master-7-x64.appxsym,Kodi-20261218-master-7-x64.appx,' +
+            'Kodi-20261218-master-7-x64.cer test-builds/windows/uwp64'
 
         uploads.clear()
         binding.getVariable('env').UPSTREAM_BUILD_CAUSE = 'TIMERTRIGGER'

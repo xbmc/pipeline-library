@@ -216,12 +216,14 @@ List dependsSteps(Map p, boolean makeDepends) {
 }
 
 /**
- * Renames the files to carry the build number before the architecture, as the other platforms' packages
- * do, so that a rebuild of a commit doesn't have the name of the one already published.
+ * Renames the files to carry the day of the build instead of the commit's, and the build number before
+ * the architecture, as the other platforms' packages do. A rebuild of a commit so doesn't have the name
+ * of the one already published.
  */
 List addBuildNumber(List files) {
   return files.collect { String file ->
-    String renamed = file.replaceFirst(/-(x86|x64|arm64)(\.\w+)$/, "-${env.BUILD_NUMBER}-\$1\$2")
+    String renamed = file.replaceFirst(/-\d{8}-/, "-${env.BUILD_TIMESTAMP}-")
+        .replaceFirst(/-(x86|x64|arm64)(\.\w+)$/, "-${env.BUILD_NUMBER}-\$1\$2")
     bat "ren \"${file.replace('/', '\\')}\" \"${renamed.tokenize('/').last()}\""
     return renamed
   }
