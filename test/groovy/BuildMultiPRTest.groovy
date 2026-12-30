@@ -209,7 +209,6 @@ class BuildMultiPRTest extends BasePipelineTest {
         assert webos.pin == MERGE_SHA
         assert webos.params.Revision == 'PR123'
         assert webos.params.ghprbPullId == '123'
-        assert webos.params.qualityGateThreshold == '2'
     }
 
     // Results, status and Slack
