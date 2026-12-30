@@ -16,9 +16,10 @@ import groovy.transform.Field
 
 def call() {
   // The first build has no parameters yet, so it takes the defaults
-  String repo = params.GITHUB_REPO ?: 'xbmc'
-  String revision = params.Revision ?: 'master'
-  String pullId = env.ghprbPullId && env.ghprbPullId != 'null' ? env.ghprbPullId : null
+  Map inputs = platformCommon.checkoutInputs()
+  String repo = inputs.repo
+  String revision = inputs.revision
+  String pullId = inputs.pullId
   String suffix = platformCommon.workspaceSuffix(repo, revision, env.ghprbGhRepository, env.ghprbTargetBranch)
   // The node's default workspace is workspace/<job>; asking for it again gives <job>@2
   String workspace = suffix ? "workspace/${env.JOB_BASE_NAME}${suffix}" : ''

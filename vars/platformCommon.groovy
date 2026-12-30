@@ -18,6 +18,12 @@ String workspaceSuffix(String repo, String revision, String ghRepository, String
   return ''
 }
 
+/** The repository, revision and pull request to build, from the job's parameters and the trigger. */
+Map checkoutInputs() {
+  String pullId = env.ghprbPullId && env.ghprbPullId != 'null' ? env.ghprbPullId.trim() : null
+  return [repo: params.GITHUB_REPO?.trim() ?: 'xbmc', revision: params.Revision?.trim() ?: 'master', pullId: pullId]
+}
+
 /**
  * Checks `revision` of `repo`'s xbmc out, with the refs of PR `pullId` if there is one, and names the
  * build after it. The freestyle jobs retried the checkout 4 times: five attempts. Objects are borrowed

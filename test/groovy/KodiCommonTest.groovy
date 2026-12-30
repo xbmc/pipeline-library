@@ -78,6 +78,26 @@ class KodiCommonTest extends BasePipelineTest {
     }
 
     @Test
+    void readsTheSameCheckoutInputsForEveryPipeline() {
+        binding.getVariable('env').putAll([ghprbPullId: ' 123 '])
+        assert binding.getVariable('platformCommon').checkoutInputs() == [repo: 'lrusak', revision: 'master', pullId: '123']
+        params.clear()
+        binding.getVariable('env').putAll([ghprbPullId: 'null'])
+        assert binding.getVariable('platformCommon').checkoutInputs() == [repo: 'xbmc', revision: 'master', pullId: null]
+    }
+
+    @Test
+    void trimsTheRevisionForTheCheckoutAndTheWorkspace() {
+        params.putAll([GITHUB_REPO: 'xbmc ', Revision: ' Piers '])
+        binding.getVariable('env').putAll([JOB_BASE_NAME: 'webos-docker', Revision: ' Piers '])
+        script.setWorkspace()
+        script.checkoutScm()
+        assert binding.getVariable('env').CUSTOM_WORKSPACE == 'workspace/webos-docker_Piers'
+        assert binding.getVariable('env').Revision == 'Piers'
+        assert checkouts[0].branches == [[name: 'Piers']]
+    }
+
+    @Test
     void fetchesThePullRequestRefsOfATriggeredBuild() {
         binding.getVariable('env').putAll([ghprbPullId: '123 '])
         script.checkoutScm()

@@ -139,11 +139,12 @@ def call(Map config) {
     error "buildDarwin: unknown platform '${dir}'. Valid platforms: ${PLATFORMS.keySet().join(', ')}"
   }
   // The first build has no parameters yet, so it takes the defaults
-  String repo = params.GITHUB_REPO ?: 'xbmc'
-  String revision = params.Revision ?: 'master'
+  Map inputs = platformCommon.checkoutInputs()
+  String repo = inputs.repo
+  String revision = inputs.revision
   // A job that hasn't declared its parameters yet gets them as strings
   boolean upload = params.UPLOAD_RESULT == null ? p.upload : params.UPLOAD_RESULT.toString() == 'true'
-  String pullId = env.ghprbPullId && env.ghprbPullId != 'null' ? env.ghprbPullId : null
+  String pullId = inputs.pullId
   String suffix = platformCommon.workspaceSuffix(repo, revision, env.ghprbGhRepository, env.ghprbTargetBranch)
   // The node's default workspace is workspace/<job>; asking for it again gives <job>@2
   String workspace = suffix ? "workspace/${env.JOB_BASE_NAME}${suffix}" : ''
