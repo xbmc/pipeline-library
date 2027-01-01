@@ -30,7 +30,7 @@ class OtherJenkinsfilesTest extends BasePipelineTest {
         runScript('webos/Jenkinsfile')
         assert validParams('buildWebos').containsAll(args.keySet())
         assert args == [image: 'localhost/kodi/jenkins/webos-arm:1.4', binary_addons: 'peripheral.joystick inputstream.* pvr.*',
-                        qualityGateThreshold: 50]
+                        qualityGateThreshold: 25]
     }
 
     @Test

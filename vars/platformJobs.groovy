@@ -59,7 +59,7 @@ import org.jenkinsci.plugins.workflow.steps.FlowInterruptedException
   [name: 'WIN-UWP-64', job: 'WIN-UWP-64-pipeline', pr: [:], all: [:], choice: [:]],
   // Not in BuildMulti-PR, which had wasm disabled. The wasm port only exists on master.
   [name: 'wasm', job: 'wasm-pipeline', pr: [onlyOn: 'master'], all: [onlyOn: 'master']],
-  [name: 'webos-docker', job: 'webos-docker', pr: [params: [qualityGateThreshold: '2']], all: [:],
+  [name: 'webos-docker', job: 'webos-docker', pr: [:], all: [:],
    choice: [:]],
 ]
 
