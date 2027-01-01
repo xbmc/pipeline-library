@@ -25,6 +25,7 @@ class BuildWindowsTest extends DeclarativePipelineTest {
     List definitions = []
     Map discarder
     boolean testsFail = false
+    List issues = []
     String failOn
 
     @BeforeEach
@@ -76,6 +77,10 @@ class BuildWindowsTest extends DeclarativePipelineTest {
         helper.registerAllowedMethod('fileExists', [String]) { String f -> f in existing }
         helper.registerAllowedMethod('archiveArtifacts', [Map]) { Map m -> archived << m }
         helper.registerAllowedMethod('junit', [Map]) { Map m -> junit << m; [failCount: testsFail ? 2 : 0] }
+        helper.registerAllowedMethod('msBuild', [], { -> 'msBuild' })
+        helper.registerAllowedMethod('includeFile', [String]) { String f -> "include:${f}".toString() }
+        helper.registerAllowedMethod('excludeFile', [String]) { String f -> "exclude:${f}".toString() }
+        helper.registerAllowedMethod('recordIssues', [Map]) { Map m -> issues << m }
         helper.registerAllowedMethod('sshTransfer', [Map]) { Map m -> m }
         helper.registerAllowedMethod('sshPublisherDesc', [Map]) { Map m -> m }
         helper.registerAllowedMethod('sshPublisher', [Map]) { Map m -> uploads << m }
@@ -225,6 +230,19 @@ class BuildWindowsTest extends DeclarativePipelineTest {
             'project/Win32BuildSetup/KodiSetup-20261216-abcdef0-master-7-x64.pdb', flatten: true]]
         assert descs[1].transfers == [[execCommand: '/usr/local/bin/jenkins-move-kodi.sh ' +
             'KodiSetup-20261216-abcdef0-master-7-x64.exe,KodiSetup-20261216-abcdef0-master-7-x64.pdb test-builds/windows/win64', execTimeout: 120000]]
+    }
+
+    @Test
+    void recordsTheCompilerWarningsWithoutALimit() {
+        script.call(platform: 'x64')
+        assert issues == [[tools: ['msBuild'], skipBlames: true, filters: ['include:xbmc/.*', 'exclude:.*/tools/depends/.*']]]
+    }
+
+    @Test
+    void recordsNoWarningsForAFailedBuild() {
+        binding.getVariable('currentBuild').currentResult = 'FAILURE'
+        script.call(platform: 'x64')
+        assert issues.isEmpty()
     }
 
     @Test
