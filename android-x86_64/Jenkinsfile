@@ -1,3 +1,3 @@
 // Loaded by the android-x86_64-docker job
 library 'buildKodi@master'
-buildAndroid(arch: 'x86_64', buildthreads: 64, qualityGateThreshold: 6)
+buildAndroid(arch: 'x86_64', qualityGateThreshold: 6)
