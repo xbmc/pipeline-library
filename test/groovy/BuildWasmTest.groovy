@@ -26,6 +26,7 @@ class BuildWasmTest extends DeclarativePipelineTest {
     void setUp() {
         super.setUp()
         helper.registerAllowedMethod('stage', [String, Closure]) { String n, Closure c -> stagesRun << n; c() }
+        helper.registerAllowedMethod('releaseBranch', [String, String]) { String repo, String revision -> null }
         binding.setVariable('kodiCommon', loadScript('vars/kodiCommon.groovy'))
         def common = loadScript('vars/platformCommon.groovy')
         common.metaClass.addonStatusBadge = { a, b -> badges << [a, b] }

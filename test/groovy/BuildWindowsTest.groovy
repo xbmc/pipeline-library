@@ -32,6 +32,7 @@ class BuildWindowsTest extends DeclarativePipelineTest {
     void setUp() {
         super.setUp()
         helper.registerAllowedMethod('stage', [String, Closure]) { String n, Closure c -> stagesRun << n; c() }
+        helper.registerAllowedMethod('releaseBranch', [String, String]) { String repo, String revision -> null }
         TrackedBuild.install(binding)
         common = loadScript('vars/platformCommon.groovy')
         common.metaClass.addonStatusBadge = { String ok, String failed -> badges << [ok, failed] }

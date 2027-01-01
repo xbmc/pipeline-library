@@ -31,6 +31,7 @@ class BuildDarwinTest extends DeclarativePipelineTest {
     @BeforeEach
     void setUp() {
         super.setUp()
+        helper.registerAllowedMethod('releaseBranch', [String, String]) { String repo, String revision -> null }
         TrackedBuild.install(binding)
         helper.registerAllowedMethod('stage', [String, Closure]) { String n, Closure c -> stagesRun << n; c() }
         common = loadScript('vars/platformCommon.groovy')

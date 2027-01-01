@@ -25,6 +25,7 @@ class BuildWebosTest extends DeclarativePipelineTest {
     @BeforeEach
     void setUp() {
         super.setUp()
+        helper.registerAllowedMethod('releaseBranch', [String, String]) { String repo, String revision -> null }
         binding.setVariable('kodiCommon', loadScript('vars/kodiCommon.groovy'))
         def common = loadScript('vars/platformCommon.groovy')
         common.metaClass.addonStatusBadge = { a, b -> badges << [a, b] }
