@@ -4,9 +4,11 @@
 
 /** Names the pull request to build, if a trigger passed one, and checks the revision out. */
 void checkoutScm() {
-  env.GITHUB_REPO = params.GITHUB_REPO.trim()
-  if (env.ghprbPullId && env.ghprbPullId != 'null') {
-    env.PULLID = env.ghprbPullId.trim()
+  Map inputs = platformCommon.checkoutInputs()
+  env.GITHUB_REPO = inputs.repo
+  env.Revision = inputs.revision
+  if (inputs.pullId) {
+    env.PULLID = inputs.pullId
   }
   platformCommon.checkoutRevision(env.GITHUB_REPO, env.Revision, env.PULLID ?: null)
 }
@@ -112,7 +114,8 @@ void validateParams(String caller, Map given, List validParams) {
 /** Names the workspace the agent is allocated, which is needed before there is an agent. */
 void setWorkspace() {
   // The node has the workspace of the job already, and asking for that name again gives '<job>@2'.
-  String suffix = platformCommon.workspaceSuffix(params.GITHUB_REPO ?: 'xbmc', params.Revision ?: 'master',
+  Map inputs = platformCommon.checkoutInputs()
+  String suffix = platformCommon.workspaceSuffix(inputs.repo, inputs.revision,
       env.ghprbGhRepository, env.ghprbTargetBranch)
   env.CUSTOM_WORKSPACE = suffix ? "workspace/${env.JOB_BASE_NAME}${suffix}" : ''
 }
