@@ -30,7 +30,7 @@ class BuildWebosTest extends DeclarativePipelineTest {
         common.metaClass.addonStatusBadge = { a, b -> badges << [a, b] }
         binding.setVariable('platformCommon', common)
         binding.setVariable('params', params)
-        binding.getVariable('env').putAll([JOB_BASE_NAME: 'webos-docker', WORKSPACE: '/ws', BUILD_NUMBER: '7', Revision: 'master'])
+        binding.getVariable('env').putAll([JOB_BASE_NAME: 'webos-docker', WORKSPACE: '/ws', BUILD_NUMBER: '7', BUILD_TIMESTAMP: '20261218', Revision: 'master'])
 
         ParametersDeclaration.metaClass.choice = { Map m -> definitions << m + [type: 'choice'] }
         ParametersDeclaration.metaClass.string = { Map m -> definitions << m + [type: 'string'] }
@@ -43,7 +43,7 @@ class BuildWebosTest extends DeclarativePipelineTest {
         helper.registerAllowedMethod('sh', [String]) { String s -> scripts << s }
         helper.registerAllowedMethod('sh', [Map]) { Map m ->
             String cmd = m.script.toString()
-            cmd.contains('emcc') ? '4.0.1\n' : cmd.startsWith('git rev-list') ? 'abc123\n' : cmd.startsWith('git show') ? '2026-12-16_abcd1234' : ''
+            cmd.contains('emcc') ? '4.0.1\n' : cmd.startsWith('git rev-list') ? 'abc123\n' : cmd.startsWith('git show') ? 'abcd1234' : ''
         }
         helper.registerAllowedMethod('readFile', [Map]) { Map m ->
             if (!files.containsKey(m.file.toString())) {
@@ -140,8 +140,8 @@ class BuildWebosTest extends DeclarativePipelineTest {
         assert scripts.any { it.contains('cmakebuildsys') }
         assert scripts.any { it.contains('export PATH=$PATH:$CLITOOL') && it.contains('make -j$BUILDTHREADS ipk') }
         assert scripts.any { it.contains('mv $WORKSPACE/build/${filename} $WORKSPACE/${uploadFile}') }
-        assert binding.getVariable('env').uploadFile == 'org.xbmc.kodi_20261216-abcd1234-master-7_arm.ipk'
-        assert archived == [[artifacts: 'org.xbmc.kodi_20261216-abcd1234-master-7_arm.ipk', followSymlinks: false]]
+        assert binding.getVariable('env').uploadFile == 'org.xbmc.kodi_20261218-abcd1234-master-7_arm.ipk'
+        assert archived == [[artifacts: 'org.xbmc.kodi_20261218-abcd1234-master-7_arm.ipk', followSymlinks: false]]
         assert uploads.isEmpty()
     }
 
@@ -190,7 +190,7 @@ class BuildWebosTest extends DeclarativePipelineTest {
         binding.getVariable('env').BUILD_CAUSE = 'TIMERTRIGGER'
         script.call()
         assert uploads[0].publishers[1].transfers[0].execCommand ==
-            '/usr/local/bin/jenkins-move-kodi.sh org.xbmc.kodi_20261216-abcd1234-master-7_arm.ipk nightlies/webos/master'
+            '/usr/local/bin/jenkins-move-kodi.sh org.xbmc.kodi_20261218-abcd1234-master-7_arm.ipk nightlies/webos/master'
     }
 
     @Test
@@ -198,8 +198,8 @@ class BuildWebosTest extends DeclarativePipelineTest {
         params.UPLOAD_RESULT = true
         script.call()
         assert uploads[0].publishers[1].transfers[0].execCommand ==
-            '/usr/local/bin/jenkins-move-kodi.sh org.xbmc.kodi_20261216-abcd1234-master-7_arm.ipk test-builds/webos'
-        assert uploads[0].publishers[0].transfers == [[sourceFiles: 'org.xbmc.kodi_20261216-abcd1234-master-7_arm.ipk*']]
+            '/usr/local/bin/jenkins-move-kodi.sh org.xbmc.kodi_20261218-abcd1234-master-7_arm.ipk test-builds/webos'
+        assert uploads[0].publishers[0].transfers == [[sourceFiles: 'org.xbmc.kodi_20261218-abcd1234-master-7_arm.ipk*']]
     }
 
     @Test

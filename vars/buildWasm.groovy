@@ -114,7 +114,9 @@ def call(Map config = [:]) {
                                     cd $WORKSPACE/build
                                     make -j$BUILDTHREADS package
                                 '''
-                                String buildRev = sh(returnStdout: true, script: 'git show -s --abbrev=8  --pretty=format:"%cs_%h"').replace('-', '').replace('_', '-')
+                                String commit = sh(returnStdout: true, script: 'git show -s --abbrev=8  --pretty=format:"%h"')
+                                // Dated by the day of the build, as the macOS, iOS and tvOS packages are
+                                String buildRev = "${env.BUILD_TIMESTAMP}-${commit}"
                                 String tag = env.PULLID ? 'PR' + env.PULLID : env.Revision
                                 String buildTag = "${buildRev}-${tag}".replace('/', '')
                                 archiveArtifacts artifacts: env.filename.split(',').collect { "build/${it}" }.join(','), followSymlinks: false

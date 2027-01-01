@@ -31,7 +31,7 @@ class BuildWasmTest extends DeclarativePipelineTest {
         common.metaClass.addonStatusBadge = { a, b -> badges << [a, b] }
         binding.setVariable('platformCommon', common)
         binding.setVariable('params', params)
-        binding.getVariable('env').putAll([JOB_BASE_NAME: 'wasm-pipeline', WORKSPACE: '/ws', BUILD_NUMBER: '7', Revision: 'master'])
+        binding.getVariable('env').putAll([JOB_BASE_NAME: 'wasm-pipeline', WORKSPACE: '/ws', BUILD_NUMBER: '7', BUILD_TIMESTAMP: '20261218', Revision: 'master'])
 
         ParametersDeclaration.metaClass.choice = { Map m -> definitions << m + [type: 'choice'] }
         ParametersDeclaration.metaClass.string = { Map m -> definitions << m + [type: 'string'] }
@@ -44,7 +44,7 @@ class BuildWasmTest extends DeclarativePipelineTest {
         helper.registerAllowedMethod('sh', [String]) { String s -> scripts << s }
         helper.registerAllowedMethod('sh', [Map]) { Map m ->
             String cmd = m.script.toString()
-            cmd.contains('emcc') ? '4.0.1\n' : cmd.startsWith('git rev-list') ? 'abc123\n' : cmd.startsWith('git show') ? '2026-12-16_abcd1234' : ''
+            cmd.contains('emcc') ? '4.0.1\n' : cmd.startsWith('git rev-list') ? 'abc123\n' : cmd.startsWith('git show') ? 'abcd1234' : ''
         }
         helper.registerAllowedMethod('readFile', [Map]) { Map m ->
             if (!files.containsKey(m.file.toString())) {
@@ -140,7 +140,7 @@ class BuildWasmTest extends DeclarativePipelineTest {
         assert scripts.any { it.contains('binary-addons') }
         assert scripts.any { it.contains('cmakebuildsys') }
         assert scripts.any { it.contains('make -j$BUILDTHREADS package') }
-        assert scripts.any { it.contains("--transform 's,^wasm_packaging,kodi-20261216-abcd1234-master-7-wasm,'") }
+        assert scripts.any { it.contains("--transform 's,^wasm_packaging,kodi-20261218-abcd1234-master-7-wasm,'") }
         assert archived == [[artifacts: 'build/wasm_packaging/**', followSymlinks: false]]
         assert uploads.isEmpty()
     }
@@ -183,7 +183,7 @@ class BuildWasmTest extends DeclarativePipelineTest {
         binding.getVariable('env').BUILD_CAUSE = 'TIMERTRIGGER'
         script.call()
         assert uploads[0].publishers[1].transfers[0].execCommand ==
-            '/usr/local/bin/jenkins-move-kodi.sh kodi-20261216-abcd1234-master-7-wasm.tar.gz nightlies/wasm/master'
+            '/usr/local/bin/jenkins-move-kodi.sh kodi-20261218-abcd1234-master-7-wasm.tar.gz nightlies/wasm/master'
     }
 
     @Test
@@ -191,8 +191,8 @@ class BuildWasmTest extends DeclarativePipelineTest {
         params.UPLOAD_RESULT = true
         script.call()
         assert uploads[0].publishers[1].transfers[0].execCommand ==
-            '/usr/local/bin/jenkins-move-kodi.sh kodi-20261216-abcd1234-master-7-wasm.tar.gz test-builds/wasm'
-        assert uploads[0].publishers[0].transfers == [[sourceFiles: 'kodi-20261216-abcd1234-master-7-wasm*']]
+            '/usr/local/bin/jenkins-move-kodi.sh kodi-20261218-abcd1234-master-7-wasm.tar.gz test-builds/wasm'
+        assert uploads[0].publishers[0].transfers == [[sourceFiles: 'kodi-20261218-abcd1234-master-7-wasm*']]
     }
 
     @Test

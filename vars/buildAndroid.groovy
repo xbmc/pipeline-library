@@ -140,7 +140,9 @@ def call(Map config) {
                                 '''
                             }
                             script {
-                                String buildRev = sh(returnStdout: true, script: 'git show -s --abbrev=8  --pretty=format:"%cs_%h"').replace('-', '').replace('_', '-')
+                                String commit = sh(returnStdout: true, script: 'git show -s --abbrev=8  --pretty=format:"%h"')
+                                // Dated by the day of the build, as the macOS, iOS and tvOS packages are
+                                String buildRev = "${env.BUILD_TIMESTAMP}-${commit}"
                                 String tag = env.PULLID ? 'PR' + env.PULLID : env.Revision
                                 env.uploadFile = "kodi-${buildRev}-${tag}-${env.BUILD_NUMBER}-${arch.abi}"
                                 sh '[ -f $WORKSPACE/${filename}.apk ] && mv $WORKSPACE/${filename}.apk $WORKSPACE/${uploadFile}.apk || echo "Kodi APK not found!"'

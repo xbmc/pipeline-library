@@ -118,7 +118,9 @@ def call(Map config = [:]) {
                                     cd $WORKSPACE/build
                                     make -j$BUILDTHREADS ipk
                                 '''
-                                String buildRev = sh(returnStdout: true, script: 'git show -s --abbrev=8  --pretty=format:"%cs_%h"').replace('-', '').replace('_', '-')
+                                String commit = sh(returnStdout: true, script: 'git show -s --abbrev=8  --pretty=format:"%h"')
+                                // Dated by the day of the build, as the macOS, iOS and tvOS packages are
+                                String buildRev = "${env.BUILD_TIMESTAMP}-${commit}"
                                 String tag = env.PULLID ? 'PR' + env.PULLID : env.Revision
                                 String buildTag = "${buildRev}-${tag}"
                                 env.uploadFile = "org.xbmc.kodi_${buildTag.replace('/', '')}-${env.BUILD_NUMBER}_arm.ipk"
