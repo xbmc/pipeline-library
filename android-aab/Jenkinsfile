@@ -1,0 +1,3 @@
+// Loaded by the Android-AAB-pipeline job
+library 'buildKodi@master'
+buildAab()
