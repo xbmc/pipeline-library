@@ -1,0 +1,3 @@
+// Loaded by the Release-pipeline job. Run it once by hand so it declares its parameters.
+library 'buildKodi@master'
+buildRelease()
